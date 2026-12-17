@@ -81,7 +81,8 @@ Directory record:
 ```
 
 `/dir/` returns empty 200 without a count for both an empty directory and a missing
-path; the client preserves `total: null`, not an invented zero. V2.73 instead answers
+path; the client preserves `total: null`, not an invented zero. V2.73 reports an
+empty directory as `{"total":0,"items":[],"mark":null}`, and it answers
 `503 {"error":"directory unavailable"}` whenever it cannot open the directory: missing,
 not a directory or no card (observed for a missing path, 2026-12-17). The upload
 preflight treats that reply as "absent" only when the nearest listable ancestor does

@@ -296,6 +296,11 @@ This is generated playable-FLAC evidence, not a guarantee for failed/CUE tracks
 or random-mode start positions. The physical `7/54` remains an observation,
 not evidence of random mode or a promised start position.
 
+**V2.73 candidate:** Play all with an empty album (whole genre, type 8; whole
+artist, type 7) is logged and then ignored. The controller contract for soc 273
+refuses both selectors (`genre_whole_playback`, `artist_whole_playback`). See the
+[V2.73 report](../../firmware/docs/reports/2.73.md).
+
 Do not generalize the empty-album form to indexed `0100`: an exploratory probe
 did not reach the expected playing snapshot (last state was paused), and stock
 `429008` takes a different path from Play all `429500`. Indexed whole-genre
