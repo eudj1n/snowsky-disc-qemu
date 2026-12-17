@@ -22,7 +22,9 @@
     "before": "40004292",
     "after": "01000224"
   },
-  "capabilities": [],
+  "capabilities": [
+    "vsync_timestamp"
+  ],
   "acceptance": [],
   "full_scenarios": []
 }
