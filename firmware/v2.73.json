@@ -204,7 +204,8 @@
     "theme_styles",
     "favorite_positions",
     "sd_hotplug",
-    "vsync_timestamp"
+    "vsync_timestamp",
+    "cached_now_playing"
   ],
   "acceptance": [
     "full",

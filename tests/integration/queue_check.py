@@ -11,6 +11,7 @@ import time
 
 from tests.integration.remote_control import Client, WSClient, call, send, snapshot, flush, NAMES
 from controller.fiio_http import HTTPClient
+from tests.integration.profile import capability
 
 
 @asynccontextmanager
@@ -143,7 +144,13 @@ async def exercise(transport):
             except TimeoutError:
                 raw_result = 'timeout'
             print(f'{transport}: raw out-of-range result {raw_result!r}; events {replies!r}', flush=True)
-            assert raw_result == 'timeout', raw_result
+            if capability('cached_now_playing'):
+                # V2.73 answers 0202 from its last a202 snapshot: playback stops on the
+                # still-current queue entry instead of leaving the query silent.
+                assert raw_result != 'timeout' and raw_result['state'] != 0, raw_result
+                assert raw_result['song']['song_name'] in {item['name'] for item in queue['items']}, raw_result
+            else:
+                assert raw_result == 'timeout', raw_result
             # Rebuild a valid selection; timeout did not kill the Link server.
             queue = await start()
             await asyncio.sleep(2.1)
