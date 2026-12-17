@@ -1,8 +1,8 @@
-"""V2.57 SD/auto-scan acceptance; ONLY in a disposable integration volume.
+"""SD/auto-scan acceptance; ONLY in a disposable integration volume.
 
 Uses stock hotplug and UI events. Never changes firmware memory or library rows.
 """
-from tests.integration.profile import (version as firmware_version, profile as firmware_profile, require_acceptance, diagnostic)
+from tests.integration.profile import (version as firmware_version, profile as firmware_profile, require_acceptance, diagnostic, capability)
 import argparse
 import hashlib
 import os
@@ -140,9 +140,12 @@ def run():
     print('Cold blkid:', subprocess.check_output(command, text=True).strip(), flush=True)
     subprocess.run(['bash', '-lc', 'source /repo/emulator/scripts/lib.sh; sd_mount'], check=True)
     assert '/dev/mmcblk0p1:' in subprocess.check_output(command, text=True)
-    scan('first', remove=False)
+    # V2.73 ignores an add while the card is already mounted ("TF card is already
+    # mounted"), so its first insertion is modelled as remove + add.
+    scan('first', remove=capability('sd_add_needs_removal'))
 
     before = starts()
+    # On V2.73 this add is also ignored as already mounted; the modal is still checked.
     event('add')
     time.sleep(2)
     assert starts() == before and ui()['modal'] == 1, 'Open result must block another scan'

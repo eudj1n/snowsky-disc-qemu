@@ -1,5 +1,5 @@
 """Dedicated DISC V2.57 library reset; disposable generated media ONLY."""
-from tests.integration.profile import (version as firmware_version, require_acceptance, diagnostic)
+from tests.integration.profile import (version as firmware_version, require_acceptance, diagnostic, capability)
 import asyncio
 import os
 from pathlib import Path
@@ -13,6 +13,7 @@ from tests.integration.http_check import db_rows
 from tests.integration.scan_cancel_check import scan
 from research.diagnostics.player_memory import PlayerMemory
 from research.diagnostics.inspect_link_commands import commands
+from controller.fiio_http import HTTPStatusError
 
 
 def tables():
@@ -36,6 +37,27 @@ async def full_scan(client):
     with PlayerMemory(ROOT, firmware_version()) as memory:
         await scan(client, memory)
     assert (await call(client.tracks))['total'] == 3
+
+
+BROWSE_UNAVAILABLE = b'{"error":"browse unavailable"}'
+
+
+def post_reset(read, v257_check, label):
+    """V2.73 refuses some browse reads while SONG is missing; V2.57 serves them."""
+    try:
+        value = read()
+    except HTTPStatusError as error:
+        if not (capability('browse_unavailable_after_reset') and error.status == 503
+                and error.body == BROWSE_UNAVAILABLE):
+            raise
+        print(f'post-reset {label}: 503 browse unavailable', flush=True)
+        return
+    print(f'post-reset {label}: served', flush=True)
+    v257_check(value)
+
+
+def assert_equal(actual, expected):
+    assert actual == expected, actual
 
 
 def missing_favorites(http):
@@ -106,13 +128,20 @@ async def exercise(transport):
         await memory_state(firmware_version(), 2)  # Missing a202 metadata is NOT proof of stopped audio.
         source_bytes()
         print(f'{transport}: dropped={sorted(before_tables - after_tables)}; events={events}', flush=True)
-        assert http.catalog('all/song')['total'] == 0
-        assert http.catalog('curlist/song')['total'] == 0
-        missing_favorites(http)
+        def zero(page):
+            assert page['total'] == 0, page
+        post_reset(lambda: http.catalog('all/song'), zero, 'all/song')
+        post_reset(lambda: http.catalog('curlist/song'), zero, 'curlist/song')
+        post_reset(lambda: http, missing_favorites, 'love/song')
         assert http.catalog('custom')['items'][0]['name'] == name
-        assert http.catalog('custom/song', src_list_id=0) == {'total': 2, 'items': [], 'mark': -1}
+        post_reset(lambda: http.catalog('custom/song', src_list_id=0),
+                   lambda page: (assert_equal(page, {'total': 2, 'items': [], 'mark': -1})), 'custom/song')
         assert (await call(client.tracks)) == {'total': 0, 'items': []}
-        assert await call(client.now_playing) == {}
+        now = await call(client.now_playing)
+        print(f'{transport}: 0202 after reset: {now}', flush=True)
+        # V2.73 (cached_now_playing) still answers 0202 with the paused track's cached
+        # metadata after its tables are dropped; it must not claim playback.
+        assert now.get('state') != 0 if capability('cached_now_playing') else now == {}, now
         print(f'{transport}: catalogs empty, favorites total=-1, custom count=2/items=[]; '
               'a202 empty while runtime remains paused; files/settings/custom rows unchanged', flush=True)
         if transport == 'tcp':

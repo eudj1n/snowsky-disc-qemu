@@ -208,7 +208,18 @@
     "cached_now_playing",
     "custom_alias_readback",
     "discovery",
-    "discovery_while_connected"
+    "discovery_while_connected",
+    "peq_local_apply",
+    "scan_cancel_status",
+    "empty_dir_total",
+    "playing_track_start",
+    "explicit_m3u_flag",
+    "browse_unavailable_after_reset",
+    "scan_cancel_keeps_index",
+    "empty_album_play_all_ignored",
+    "cue_song_track",
+    "cue_unique_ids",
+    "sd_add_needs_removal"
   ],
   "acceptance": [
     "full",
@@ -218,7 +229,30 @@
     "themes",
     "idle",
     "idle-usb",
-    "discovery"
+    "discovery",
+    "queue-reads",
+    "peq",
+    "preferences",
+    "playlists",
+    "library",
+    "library-delete",
+    "scan-cancel",
+    "library-reset",
+    "track-end",
+    "formats",
+    "storage",
+    "stock-init",
+    "environment",
+    "card-network",
+    "audio-guards"
   ],
-  "full_scenarios": []
+  "full_scenarios": [
+    "library",
+    "formats",
+    "track-end",
+    "scan-cancel",
+    "library-reset",
+    "storage",
+    "preferences"
+  ]
 }

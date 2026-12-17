@@ -325,7 +325,7 @@ random-name isolated stack and cleanup. Focused runs execute only their selected
 checks, not unrelated integration scenarios. Most use the shared setup/scan/reboot
 preparation; `scan-cancel`, `library-reset`, `track-end` and `formats` start after boot and prepare their
 own network scans.
-`library` is V2.57-only and starts after boot with its own generated tagged FLACs
+`library` runs on V2.57 and the V2.73 candidate and starts after boot with its own generated tagged FLACs
 and stock scan. It checks genre/album filter isolation, nested/empty folders,
 guarded TCP/WS selection, direct/proxied bulk add, rejected grouped deletion and
 index-only track deletion/rescan recovery. Source hashes are preserved and the
@@ -337,7 +337,7 @@ It starts after boot, generates its own additional media and compares index,
 favorites, two overlapping playlists and source files for seven DELETE cases,
 then verifies scan recovery and restores the three-track baseline. It checks
 direct/proxied HTTP with TCP/WS state control. See [deletion scope](../protocol/library-delete.md).
-`themes` is V2.57-only, starts after boot without a media scan, and calls
+`themes` runs on V2.57 and the V2.73 candidate, starts after boot without a media scan, and calls
 `modes_themes_check.py --themes-only`. It covers five system slots, read/merge/write/verify system edits (opacity, RGB,
 four styles and independent overlays, original image/SQLite checks and restoration), four custom
 styles with explicit time off/on, full-image and metadata preservation, unsafe
@@ -355,10 +355,10 @@ phases (`all` default); `usb` is also accepted, equivalent to `idle-usb`.
 USB acceptance is separate from `all`. These long scenarios are opt-in rather
 than additions to the 25-minute hosted full gate; `full` retains a short native
 USB-flag check. See [power/reconnect scope](../../emulator/docs/idle-power.md).
-`formats` is V2.57-only and generates its original fixtures with Python's standard
+`formats` runs on V2.57 and the V2.73 candidate and generates its original fixtures with Python's standard
 library. No FFprobe/container dependency is added; SACD ISO and native DSD output
 are not covered. See [scope and reproduction](../protocol/formats.md).
-`track-end` is V2.57-only, uses existing Python/SoX dependencies and adds no
+`track-end` runs on V2.57 and the V2.73 candidate, uses existing Python/SoX dependencies and adds no
 normal Compose setting, image mutation or firmware patch. Event observation is
 bounded at 35 seconds per mode and stops early after proven continuation or a
 terminal sequence plus a two-second quiet tail. Query timeouts alone never pass.
@@ -369,13 +369,13 @@ not a network capability or firmware patch. `CI_DISPOSABLE=1` is supplied only b
 `ci/compose.yml`; the normal Compose stack, setup scripts and interactive settings
 are unchanged. `POWER_SAVE` is not modified. Explicit screen sleep/wake and
 BusyBox reboot-shim binding checks still run.
-`preferences` is V2.57-only; it does not change settings or require additional
+`preferences` runs on V2.57 and the V2.73 candidate; it does not change settings or require additional
 restarts. Read-only SQLite/memory comparisons verify the rejected-write probes.
-`playlists` is also V2.57-only and uses only generated custom lists/media; it
+`playlists` also runs on V2.57 and the V2.73 candidate and uses only generated custom lists/media; it
 restores the play mode and leaves playback paused on a valid album before cleanup.
-`scan-cancel` is V2.57-only and prepares its own baseline through stock network
+`scan-cancel` runs on V2.57 and the V2.73 candidate and prepares its own baseline through stock network
 scanning rather than the settings UI. See [the scan contract](../protocol/library-scan.md).
-`library-reset` is also V2.57-only; it seeds favorites/custom lists via stock
+`library-reset` also runs on V2.57 and the V2.73 candidate; it seeds favorites/custom lists via stock
 APIs, checks exact removal/preservation and never touches the interactive volume.
 It explicitly restarts its own guest to separate persistent data from live caches;
 the client helper never reboots. See [the reset contract](../protocol/library-reset.md).
@@ -424,7 +424,7 @@ exceptions. A secret also does not preserve an expired/disappeared upstream file
 V2.57 integration additionally runs `tests/integration/storage_check.py --disposable`: cold-cache
 SD discovery, stock remove/add, repeated Auto update with result dismissal, screen
 lock/unlock, and exact Cyrillic add/rename/delete comparisons across SD/SQLite/TCP.
-It uses V2.57-only fingerprinted UI reads. The legacy V2.40 local scenario remains
+It uses fingerprinted V2.57/V2.73 UI reads. The legacy V2.40 local scenario remains
 available until cleanup, but is not run by hosted CI. See [MEDIA_LIBRARY.md](../../emulator/docs/media-library.md).
 
 Preserve the historical V2.40 tag/baseline. Its legacy local profile/test target

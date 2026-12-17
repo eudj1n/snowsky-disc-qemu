@@ -1,6 +1,6 @@
 """Genre selections through the persistent owner; preserve the exact native scope."""
 from controller.catalog import CatalogReader, CatalogChanged, verify_expected
-from controller.compatibility import require_client
+from controller.compatibility import genre_features, require_client
 from controller.fiio_http import HTTPClient
 from controller.fiio_library import genre_command
 from controller.models import PlaybackSource
@@ -10,7 +10,7 @@ from controller.queue import snapshot
 
 def select(config, client, genre, *, album=None, index=None, expected=None):
     genre_command(genre, index, album)
-    require_client(client, 'genre_playback')
+    require_client(client, *genre_features(index, album))
     client.wait_for_mutation()
     http = HTTPClient(config.host, config.http_port, config.timeout)
     category = 'style/song' if album is None else 'style/album/song'

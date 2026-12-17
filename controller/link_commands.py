@@ -3,7 +3,7 @@
 The persistent transport adds narrow sound commands separately, never raw reset/PEQ.
 """
 from typing import Any, Protocol
-from controller.compatibility import require
+from controller.compatibility import artist_features, genre_features, require
 from controller.wire import settings_snapshot, volume_command, favorite_command, frame, hex_value, play_mode_value
 from controller.fiio_library import artist_command, verify_artist, album_command, verify_album
 
@@ -72,14 +72,17 @@ class ReviewedCommands:
         """
         command = artist_command(artist, index, album)
         version = self.settings().get('soc_version')
-        require(version, 'artist_playback')
+        for feature in artist_features(index, album):
+            require(version, feature)
         verify_artist(http, artist, index, album)
         self.socket.sendall(frame(*command))
 
     def play_genre(self, genre: str, index: int | None = None, *, album: str | None = None, http: Any) -> None:
         from controller.fiio_library import genre_command, verify_genre
         command = genre_command(genre, index, album)
-        require(self.settings().get('soc_version'), 'genre_playback')
+        version = self.settings().get('soc_version')
+        for feature in genre_features(index, album):
+            require(version, feature)
         verify_genre(http, genre, index, album)
         self.socket.sendall(frame(*command))
 

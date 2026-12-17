@@ -2,7 +2,7 @@
 """Async FiiO Link client over the emulator WebSocket bridge (requires aiohttp)."""
 from controller.wire import settings_snapshot, volume_command, favorite_command
 import argparse
-from controller.compatibility import require
+from controller.compatibility import artist_features, genre_features, require
 import asyncio
 import contextlib
 import json
@@ -187,7 +187,8 @@ class WSClient:
     async def play_genre(self, genre, index=None, *, album=None, http):
         command = genre_command(genre, index, album)
         version = (await self.settings()).get('soc_version')
-        require(version, 'genre_playback')
+        for feature in genre_features(index, album):
+            require(version, feature)
         await asyncio.to_thread(verify_genre, http, genre, index, album)
         await self.send(*command)
 
@@ -195,7 +196,8 @@ class WSClient:
         """Type-7 artist/scoped-album playback; same guards as the TCP client."""
         command = artist_command(artist, index, album)
         version = (await self.settings()).get('soc_version')
-        require(version, 'artist_playback')
+        for feature in artist_features(index, album):
+            require(version, feature)
         await asyncio.to_thread(verify_artist, http, artist, index, album)
         await self.send(*command)
 

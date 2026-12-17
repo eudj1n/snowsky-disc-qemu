@@ -74,9 +74,11 @@ about a second of debounce (V2.57, read from the binary and confirmed live):
 The result selects the volume curve, and an **unplug pauses local playback**.
 It does not gate playback: with nothing plugged from boot, stock still plays.
 
-The model is V2.57 data (`JACK` is refused for another firmware profile). By
-default it is off and stock sees unmodelled pins (the `pb20` request
-fails, the ADC read returns no sample). `JACK=3.5`, `4.4` or `none` at setup or
+The model is V2.57 data, also accepted for the V2.73 candidate (profiles with the
+`usb_power` capability; `JACK` is refused for others). By default it is off and
+stock sees unmodelled pins (the `pb20` request fails, the ADC read returns no
+sample). V2.57 then sees no output; V2.73 reads the 4.4 mm detector as plugged and
+selects a balanced volume curve, which changes the DAC attenuation baseline. `JACK=3.5`, `4.4` or `none` at setup or
 boot turns it on; the state is stored. At runtime:
 
 ```sh

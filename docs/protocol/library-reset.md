@@ -39,6 +39,11 @@ IDs 0 and 3. The fixture had `LIST_SONG_0`, not `LIST_SONG_3`; deletion of an
 already absent table is logged by stock code. Other PLAY_LIST rows are preserved.
 Custom-list IDs are a different namespace; do not infer that custom list 0 is deleted.
 
+**V2.73 candidate** (disposable run, 2026-12-17): while `SONG` is missing, HTTP
+`all/song` answers `503 {"error":"browse unavailable"}`, and `0202` keeps
+returning the paused track's cached metadata. See the
+[V2.73 report](../../firmware/docs/reports/2.73.md).
+
 ## Recovery and controller requirements
 
 Warn explicitly that **favorites are discarded**. Reindexing can rebuild the

@@ -284,6 +284,10 @@ runtime result, and local Apply is not claimed tested.
 
 ## Physical Local Apply and V2.57 format mismatch (2026-09-17)
 
+V2.73 candidate (disposable run, 2026-12-17): replaying the same captured request
+applies the intended profile; the mismatch below is V2.57-specific. See the
+[V2.73 report](../../../firmware/docs/reports/2.73.md).
+
 Follow-up `2026-09-17-221148.pcap`, SHA-256
 `f21288d4a6ba5e57920bf60363c4c0a6ddc2b6263f745aefaded75f44e82b355`,
 covers 22:11:49.282–22:12:48.973 UTC+05:00. All 1,942 packets are complete;

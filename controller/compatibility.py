@@ -30,14 +30,26 @@ class IdentityClient(Protocol):
 
 CONTRACTS = {
     240: frozenset({'network_check'}),
-    257: frozenset({'audio_import', 'library_scan', 'favorite_positions', 'playlist_playback', 'playlist_edit', 'catalog_playback', 'seek', 'genre_playback',
-                    'artist_playback', 'album_playback', 'folder_playback', 'network_check',
+    257: frozenset({'audio_import', 'library_scan', 'favorite_positions', 'playlist_playback', 'playlist_edit', 'catalog_playback', 'seek', 'genre_playback', 'genre_whole_playback',
+                    'artist_playback', 'artist_whole_playback', 'album_playback', 'folder_playback', 'network_check',
                     Capability.PERSISTENT_SESSION, Capability.PLAYBACK_CONTROL,
                     Capability.QUEUE_READ, Capability.QUEUE_NAVIGATION, Capability.CATALOG_SNAPSHOT,
                     Capability.CURRENT_TRACK, Capability.CURRENT_FAVORITE, Capability.VOLUME, Capability.SOUND_SETTINGS}),
 }
 # V2.73 candidate (issue #72): the V2.57 contract, pending firmware integration evidence.
-CONTRACTS[273] = CONTRACTS[257]
+# Play all with an empty album (whole genre, type 8; whole artist, type 7) is
+# ignored by V2.73 (disposable run, 2026-12-17).
+CONTRACTS[273] = CONTRACTS[257] - {'genre_whole_playback', 'artist_whole_playback'}
+
+
+def artist_features(index: object, album: object) -> tuple[str, ...]:
+    """Whole-artist playback (no index, no album) is a separately reviewed selector."""
+    return ('artist_playback',) + (('artist_whole_playback',) if index is None and album is None else ())
+
+
+def genre_features(index: object, album: object) -> tuple[str, ...]:
+    """Whole-genre playback (no index, no album) is a separately reviewed selector."""
+    return ('genre_playback',) + (('genre_whole_playback',) if index is None and album is None else ())
 
 
 def supports(version: object, feature: str) -> bool:

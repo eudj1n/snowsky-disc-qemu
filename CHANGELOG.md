@@ -13,6 +13,14 @@ Development since [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/release
   V2.73 keeps announcing while clients are connected. The passive discovery
   observer also accepts the JSON beacon format found in that firmware; see
   [discovery](controller/docs/discovery.md).
+- V2.73 candidate: every focused scenario except `sacd` now runs, and `full`
+  includes the same scenario set as V2.57. Behaviour differences are gated by
+  profile capabilities and listed in the [V2.73 report](firmware/docs/reports/2.73.md).
+  Notable ones: PEQ Local Apply is applied as intended, a cancelled rescan keeps the
+  previous index, CUE entries keep their own IDs, and empty-album Play all is ignored.
+- Controller: whole-genre and whole-artist Play all are separate contract features.
+  Firmware 273 does not have them, so these selectors are refused before sending.
+  Non-200 stock HTTP errors now show stock's short `{"error":…}` body.
 
 ## [v2.57-r1] — 2026-12-17
 

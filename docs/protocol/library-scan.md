@@ -15,7 +15,8 @@ Dedicated `0621` index/favorites reset has a separate destructive contract:
 | Client → DISC | `0622000C0001` | Request cooperative cancellation |
 | DISC → client | `a60a` / `000F` | Scan start notification |
 | DISC → client | `a622` / hex integer | Number discovered so far; not a percentage or a completion flag |
-| DISC → client | `a60a` / `0005` | Scan ended — observed for **both full and cancelled scans** |
+| DISC → client | `a60a` / `0005` | Scan ended — observed for **both full and cancelled scans** on V2.57 |
+| DISC → client | `a60a` / `0007` | V2.73 candidate: a cancelled scan ends with this instead of `0005`, and the previous complete index is kept rather than partly replaced ([report](../../firmware/docs/reports/2.73.md)) |
 
 The new `Client.cancel_library_scan()` and
 `await WSClient.cancel_library_scan()` send one cancellation frame. They do not

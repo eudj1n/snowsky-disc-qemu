@@ -27,6 +27,10 @@ logical tracks; do not infer CUE absence from that directory result alone.
 
 ## CUE identity: three important traps
 
+On the V2.73 candidate, items 1 and 2 no longer hold: `a202` reports CUE track
+numbers and database IDs, and queue IDs do not collide. Item 3 (favorites) still
+does. See the [V2.73 report](../../firmware/docs/reports/2.73.md).
+
 1. **Path plus `song_track` is insufficient.** Both CUE entries report the same
    `song_file_path` and `song_track: 0` in `0202/a202`. Read-only `SONG` rows do
    distinguish them: `IS_CUE=1`, `TRACK=1/2`, offsets 0/6000 ms and durations

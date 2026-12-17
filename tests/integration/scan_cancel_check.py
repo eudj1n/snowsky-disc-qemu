@@ -1,5 +1,5 @@
 """V2.57 scan cancellation on disposable generated media, never user libraries."""
-from tests.integration.profile import (version as firmware_version, require_acceptance, diagnostic)
+from tests.integration.profile import (version as firmware_version, require_acceptance, diagnostic, capability)
 import asyncio
 import hashlib
 import io
@@ -54,7 +54,8 @@ async def scan(client, memory, *, cancel=False):
             assert memory.word(diagnostic('network.scan_running')) == 1, 'scan finished before cancellation'
             await call(client.cancel_library_scan)
             requested = value
-        if tag == 'a60a' and value == 5:
+        # V2.57 reports a cancelled scan finished with a60a/0005; V2.73 uses 0007.
+        if tag == 'a60a' and value == (7 if cancel and capability('scan_cancel_status') else 5):
             break
     else:
         raise AssertionError(f'Scan did not finish: {events}')
@@ -103,11 +104,19 @@ async def exercise(transport):
 
             events = await scan(client, memory, cancel=True)
             partial = await catalog(client, http)
-            assert 0 < len(partial) < COUNT + len(NAMES), len(partial)
-            assert [n for tag, n in events if tag == 'a622'][-1] == len(partial)
-            assert len(partial) < len(before), 'cancelled rescan must not restore old full index'
-            print(f'{transport}: partial index {len(partial)}/{len(before)}; '
-                  'TCP/HTTP/SQLite agree; finish is still a60a/0005', flush=True)
+            counted = [n for tag, n in events if tag == 'a622'][-1]
+            if capability('scan_cancel_keeps_index'):
+                # V2.73 scans into a temporary table: cancelling keeps the old index.
+                assert partial == before, len(partial)
+                assert 0 < counted < len(before), events
+                print(f'{transport}: cancelled at count {counted}; previous index of {len(before)} kept; '
+                      f'TCP/HTTP/SQLite agree; finish is a60a/{events[-1][1]:04x}', flush=True)
+            else:
+                assert 0 < len(partial) < COUNT + len(NAMES), len(partial)
+                assert counted == len(partial)
+                assert len(partial) < len(before), 'cancelled rescan must not restore old full index'
+                print(f'{transport}: partial index {len(partial)}/{len(before)}; '
+                      f'TCP/HTTP/SQLite agree; finish is a60a/{events[-1][1]:04x}', flush=True)
             await scan(client, memory)
             assert await catalog(client, http) == before, 'fresh scan must rebuild complete index'
 

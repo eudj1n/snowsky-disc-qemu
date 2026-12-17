@@ -71,7 +71,10 @@ class HTTPStatusError(OSError):
     """A non-200 stock reply; status and body are kept for callers that classify it."""
 
     def __init__(self, status, body=b''):
-        super().__init__(f'stock HTTP returned {status}')
+        # Only stock's short fixed error objects are echoed, never arbitrary bodies.
+        detail = (f': {body.decode("ascii")}' if isinstance(body, bytes) and len(body) <= 80
+                  and body.startswith(b'{"error":"') and body.isascii() else '')
+        super().__init__(f'stock HTTP returned {status}{detail}')
         self.status, self.body = status, body
 
 
