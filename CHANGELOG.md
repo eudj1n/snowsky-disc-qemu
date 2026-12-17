@@ -9,6 +9,11 @@ See [release and support policy](firmware/docs/porting.md).
 
 Development since [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/releases/tag/v2.57-r1); not a published release. Active firmware: **V2.57**.
 
+- V2.73 candidate: `idle`, `idle-usb` and `discovery` pass on disposable stacks.
+  V2.73 keeps announcing while clients are connected. The passive discovery
+  observer also accepts the JSON beacon format found in that firmware; see
+  [discovery](controller/docs/discovery.md).
+
 ## [v2.57-r1] — 2026-12-17
 
 First stable V2.57 release, validated on commit `75ee885`. Active firmware: **V2.57**.
