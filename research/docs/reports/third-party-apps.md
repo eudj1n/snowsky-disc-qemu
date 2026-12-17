@@ -6,6 +6,20 @@ here has been executed, in the emulator or on a player.** Everything is *inferre
 and strings; addresses are for these exact builds. No public FiiO documentation was known
 at the time of analysis.
 
+## Vendor announcement
+
+On 2026-12-16 a FiiO representative on the Head-Fi DISC thread (post 19351522, read from the
+owner's screenshot) wrote that "the open-source matter has finally seen some progress":
+everyone can build and share apps "just like developing and installing Android apps". The
+photos show the same UI as this build:
+- Settings with *App management* after *Update media lib*;
+- four Chinese demo apps (an idiom game, a fish tank, a vocabulary trainer, a wooden fish);
+- an app icon in the home carousel;
+- the uninstall prompt with "TF card files are kept.", which is also in `mq_ui`.
+
+The post also says the new firmware "has not arrived yet". No SDK or source release was
+linked.
+
 ## What it is
 
 V2.73 can install and run a native program from the microSD card. The program does not
