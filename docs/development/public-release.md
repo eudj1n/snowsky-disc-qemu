@@ -7,7 +7,7 @@ rewrites or changes to immutable releases require separate authorization.
 
 On 2026-09-16 the owner chose to keep `v2.57` as a **Pre-release** snapshot and
 `v2.40` as the latest stable historical release. Both tags/commits remain intact;
-the next stable V2.57 release needs a new name such as `v2.57-r1`. Active support
+the stable V2.57 release was published as [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/releases/tag/v2.57-r1) on 2026-12-17. Active support
 and hosted firmware CI now target only V2.57; release immutability remains enabled.
 
 ## Prepared
