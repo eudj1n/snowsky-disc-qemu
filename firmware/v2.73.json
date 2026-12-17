@@ -1,0 +1,28 @@
+{
+  "version": "2.73",
+  "product": "SNOWSKY_DISC",
+  "main_os_version": 273,
+  "recovery_os_version": 18,
+  "source_page": null,
+  "url_secret": "FIRMWARE_V273_URL",
+  "rootfs_chunks": 78,
+  "rootfs_size": 81620992,
+  "rootfs_sha256": "a6d97396d265c9df9ae7fcedc23df34fd1b1f7da30f2e0100f887380007f0073",
+  "binaries": {
+    "usr/bin/mq_player": "6e26f341f19a341d2944e17be690f4fa710017bd1dbe15451bdfd95d7059c07a",
+    "usr/bin/mq_ui": "4565f76f84e90f1db5fd1c23dd3f64ad949d157e080b7dc823951bbbc6a73589",
+    "bin/busybox": "948637b621f09c3e0e709e9c85d80da5b99cd381bb97beabaf2480b99e3bd245",
+    "lib/ld-2.29.so": "0c37c07942b176a223b5fd4e1bcd0b7e5ebdf6205bce727ee0f895dd22caf0e2",
+    "lib/libc-2.29.so": "fb2c85aa7e6933d9ce92530427b8272a9dbfad300696e995b542b93f5fb228b6",
+    "usr/lib/libtinyalsa.so.1.1.1": "5d94f6b00d3c4cbd7e4a0141a3e566054eee4ce857c93cb6742a323be3da5b96"
+  },
+  "key_patch": {
+    "offset": "0x126764",
+    "address": "0x526764",
+    "before": "40004292",
+    "after": "01000224"
+  },
+  "capabilities": [],
+  "acceptance": [],
+  "full_scenarios": []
+}
