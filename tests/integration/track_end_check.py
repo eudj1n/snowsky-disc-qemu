@@ -1,5 +1,5 @@
 """Natural EOF acceptance on disposable media; never inject next/seek/EOF."""
-from tests.integration.profile import (version as firmware_version, require_acceptance)
+from tests.integration.profile import (version as firmware_version, require_acceptance, capability)
 import asyncio
 import hashlib
 import os
@@ -114,16 +114,22 @@ async def exercise(transport):
                 await result
             events = await observe(client, mode)
             print(f'{transport} mode={mode} start={start}: events={events}', flush=True)
-            positions = validate(events, mode, start, order, DURATION)
+            positions = validate(events, mode, start, order, DURATION,
+                                 start_state=0 if capability("playing_track_start") else 2,
+                                 last_tick_race=capability("playing_track_start"))
             if mode in (0, 4):
                 # A timeout is an observed stock limitation, not a generic
                 # stopped-state detector. Independently require terminal events,
                 # stopped runtime, intact queue and a responsive settings query.
                 try:
-                    await call(client.now_playing)
+                    stopped = await call(client.now_playing)
                 except TimeoutError:
-                    pass
-                else:
+                    stopped = None
+                if capability('cached_now_playing'):
+                    # V2.73 answers 0202 after the stop; it must not claim playback.
+                    print(f'{transport} mode={mode}: 0202 after natural stop: {stopped}', flush=True)
+                    assert stopped is not None and stopped.get('state') != 0, stopped
+                elif stopped is not None:
                     raise AssertionError('expected silent 0202 after natural stop')
                 current = None
             else:

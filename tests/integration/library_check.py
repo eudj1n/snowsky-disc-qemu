@@ -1,5 +1,5 @@
 """Artist/genre/folder acceptance with generated media on disposable V2.57 only."""
-from tests.integration.profile import (version as firmware_version, require_acceptance)
+from tests.integration.profile import (version as firmware_version, require_acceptance, capability)
 import asyncio
 import hashlib
 import os
@@ -58,7 +58,9 @@ async def exercise(transport):
                             '/A/Nested': {'04.flac'}, '/B': {'03.flac', '05.flac'},
                             '/Empty': set()}[suffix]
                 assert {x['name'] for x in page['items']} == expected
-                assert page['total'] == (len(expected) if expected else None)
+                # V2.57 omits total for an empty directory; V2.73 reports 0.
+                empty_total = 0 if capability('empty_dir_total') else None
+                assert page['total'] == (len(expected) if expected else empty_total)
         mode = await call(client.play_mode)
         await call(client.set_play_mode, 4)
 
@@ -75,6 +77,18 @@ async def exercise(transport):
             print(f'{transport}: selection flag={flag}, index={index}, '
                   f'path={state["song"]["song_file_path"]}, queue={expected}', flush=True)
 
+        async def whole_genre_refused(index, album):
+            # V2.73 ignores Play all with an empty album (type 8 here); its controller
+            # contract refuses the selector before sending anything.
+            if index is not None or album is not None or not capability('empty_album_play_all_ignored'):
+                return False
+            try:
+                await call(lambda: client.play_genre('Genre Ё', http=http))
+            except ValueError as error:
+                assert 'genre_whole_playback' in str(error), error
+                return True
+            raise AssertionError('unverified whole-genre selector was sent')
+
         for album in (None, 'Shared Album'):
             filters = {'style': 'Genre Ё'}
             if album is not None:
@@ -82,6 +96,8 @@ async def exercise(transport):
             expected = [x['name'] for x in http.catalog(
                 'style/song' if album is None else 'style/album/song', **filters)['items']]
             for index in (None, len(expected) - 1):
+                if await whole_genre_refused(index, album):
+                    continue
                 await selected(lambda: client.play_genre('Genre Ё', index, album=album, http=http),
                                expected, index or 0, 10 if album is None and index is not None else 8)
 
@@ -95,7 +111,8 @@ async def exercise(transport):
             # Select the last track first, so replay-all must reset its position.
             await selected(lambda: client.play_genre('Genre Ё', len(expected) - 1, http=http),
                            expected, len(expected) - 1, 10)
-            await selected(lambda: client.play_genre('Genre Ё', http=http), expected, 0, 8)
+            if not await whole_genre_refused(None, None):
+                await selected(lambda: client.play_genre('Genre Ё', http=http), expected, 0, 8)
 
         # Type 7 preserves the artist restriction when album names overlap.
         # Test an artist spanning two albums; the physical Play-all trace had one.
@@ -105,7 +122,15 @@ async def exercise(transport):
             await selected(lambda: client.play_all(2, 'Artist Ё'), expected, 0, 2)
             await selected(lambda: client.play_index(len(expected) - 1, 2, 'Artist Ё'),
                            expected, len(expected) - 1, 2)
-            await selected(lambda: client.play_artist('Artist Ё', http=http), expected, 0, 7)
+            if capability('empty_album_play_all_ignored'):
+                try:
+                    await call(lambda: client.play_artist('Artist Ё', http=http))
+                except ValueError as error:
+                    assert 'artist_whole_playback' in str(error), error
+                else:
+                    raise AssertionError('unverified whole-artist selector was sent')
+            else:
+                await selected(lambda: client.play_artist('Artist Ё', http=http), expected, 0, 7)
             scoped = [x['name'] for x in http.catalog(
                 'artist/album/song', artist='Artist Ё', album='Shared Album')['items']]
             await selected(lambda: client.play_artist('Artist Ё', len(scoped) - 1,

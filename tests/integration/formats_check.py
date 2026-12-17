@@ -1,5 +1,5 @@
 """V2.57 CUE/DSF/DFF metadata and positional selection on disposable media."""
-from tests.integration.profile import (version as firmware_version, require_acceptance)
+from tests.integration.profile import (version as firmware_version, require_acceptance, capability)
 import asyncio
 import hashlib
 import os
@@ -47,7 +47,10 @@ def check_song(value, title):
     assert song['song_channel'] == 2
     file = 'Image.wav' if cue else ('Pattern.dsf' if title == TITLES[1] else 'Pattern.dff')
     assert song['song_file_path'] == BASE + file
-    assert song['song_track'] == (7 if title == TITLES[1] else 0)
+    # V2.57 reports CUE entries with song_track 0; V2.73 reports their CUE track number.
+    cue_track = {TITLES[2]: 1, TITLES[3]: 2}.get(title, 0) if capability('cue_song_track') else 0
+    expected_track = 7 if title == TITLES[1] else cue_track
+    assert song['song_track'] == expected_track, (title, song['song_track'])
     if cue:
         assert song['song_album_name'] == 'Cue Album Ё'
         assert song['song_artist_name'] == 'Cue Artist'
@@ -66,7 +69,8 @@ def check_database():
         (BASE + 'Pattern.dff', TITLES[0], 0, 0, 0, 1, 0, 0),
     }
     cue_flags = db_rows('SELECT PATH, IS_M3U FROM SONG WHERE IS_CUE=1')
-    assert cue_flags == [(BASE + 'Image.wav', None)] * 2
+    # V2.57 leaves IS_M3U NULL for CUE rows; V2.73 writes the flag explicitly.
+    assert cue_flags == [(BASE + 'Image.wav', 0 if capability('explicit_m3u_flag') else None)] * 2
     print('Format source rows:', rows, flush=True)
 
 
@@ -104,8 +108,12 @@ async def exercise(transport):
             assert queue_page['mark'] in same_id
             print(f'{transport}: {title!r}: pos={index}, id={current["song"]["id"]}, '
                   f'same-ID positions={same_id}, HTTP mark={queue_page["mark"]}', flush=True)
-            if title.startswith('Cue '):
+            if capability('cue_unique_ids'):
+                # V2.73 gives CUE entries their database IDs: no collision here.
+                assert same_id == [index], same_id
+            if title.startswith('Cue ') and not capability('cue_unique_ids'):
                 assert current['song']['id'] == index + 1
+            if title.startswith('Cue '):
                 chosen = await select(client, title, index, queue=True)
                 check_song(chosen, title)
                 await send(client, '0104', '0001')

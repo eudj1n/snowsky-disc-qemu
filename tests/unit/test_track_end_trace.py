@@ -32,6 +32,24 @@ class TrackEndTraceTests(unittest.TestCase):
                 self.assertEqual(validate(trace(positions, mode in (0, 4)), mode,
                                           positions[0], ORDER), positions)
 
+    def test_v273_announces_tracks_as_playing(self):
+        # V2.73 run 2026-12-17: full metadata arrives with state 0, not loading 2.
+        events = [(e[0], 'a202', 0, *e[3:]) if e[1] == 'a202' and e[3] is not None else e
+                  for e in trace([1, 2], True)]
+        self.assertEqual(validate(events, 0, 1, ORDER, start_state=0), [1, 2])
+        with self.assertRaises(AssertionError):
+            validate(events, 0, 1, ORDER)
+
+    def test_last_tick_may_race_the_stop(self):
+        events = [e for e in trace([1, 2], True) if not (e[1] == 'a103' and e[0] == 13)]
+        self.assertEqual(validate(events, 0, 1, ORDER, last_tick_race=True), [1, 2])
+        with self.assertRaises(AssertionError):
+            validate(events, 0, 1, ORDER)       # strict unless the firmware races
+        early = [e for e in events if not (e[1] == 'a103' and e[0] == 12)]
+        early = [(e[0] - 2, *e[1:]) if e[0] > 13 else e for e in early]
+        with self.assertRaises(AssertionError):
+            validate(early, 0, 1, ORDER, last_tick_race=True)
+
     def test_random_does_not_pin_a_permutation(self):
         for positions in ([1, 2, 0, 2], [1, 0, 1, 2]):
             validate(trace(positions, False), 1, 1, ORDER)

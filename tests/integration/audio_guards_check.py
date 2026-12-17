@@ -11,7 +11,7 @@ from emulator.runtime.audio import STREAM, output_state
 from emulator.runtime.keys import Buttons, Device
 from emulator.runtime.peripherals import Peripherals
 from research.diagnostics.player_memory import PlayerMemory
-from tests.integration.profile import diagnostic, require_acceptance, version as firmware_version
+from tests.integration.profile import capability, diagnostic, require_acceptance, version as firmware_version
 
 ROOT = Path('/work/rootfs')
 SCRIPTS = '/repo/emulator/scripts'
@@ -87,6 +87,10 @@ def jack_flags():
         return memory.word(*diagnostic('output.single_ended')), memory.word(*diagnostic('output.balanced'))
 
 
+def not_playing(state):
+    return state != 0 if capability('cached_now_playing') else state == 1
+
+
 def check_jack(device):
     """Stock's own detection: 3.5 mm on GPIO pb20, 4.4 mm on ADC channel 2; unplugging pauses."""
     controls = Peripherals(device)
@@ -102,14 +106,18 @@ def check_jack(device):
         controls.set_jack('none')
         wait(jack_flags, lambda flags: flags == (0, 0), 'stock did not notice the unplug')
         wait(lambda: output_state(ROOT), lambda now: now['activity'] == 'silence', 'unplugging did not pause')
-        assert client.now_playing()['state'] == 1                       # paused, by stock itself
+        # Paused by stock itself. Queued a202 deltas also answer a 0202 read, so wait
+        # for a fresh paused state instead of trusting the first a202 in the buffer.
+        # V2.73 (cached_now_playing) answers 0202 with metadata-free state 2 here even
+        # though stock logged [PAUSE]; there only "not playing" is a 0202 fact.
+        wait(lambda: client.now_playing()['state'], not_playing, 'unplug did not pause')
         controls.set_jack('4.4')
         wait(jack_flags, lambda flags: flags == (0, 1), 'stock did not detect the 4.4 mm plug')
         seen = set()
         for _ in range(8):                                              # a plug does not resume
             seen.add(output_state(ROOT)['activity'])
             time.sleep(.25)
-        assert 'samples' not in seen and client.now_playing()['state'] == 1, seen
+        assert 'samples' not in seen and not_playing(client.now_playing()['state']), seen
         Buttons(ROOT, device).gesture('play_pause', 'single')
         wait(lambda: output_state(ROOT), lambda now: now['activity'] == 'samples', 'Play did not resume')
     for bad in ('2.5', None, 3.5):

@@ -1,10 +1,10 @@
-"""V2.57 preset/slot isolation through stock TCP/WS, disposable guests only."""
+"""Preset/slot isolation through stock TCP/WS, disposable guests only."""
 import asyncio
 import json
 from pathlib import Path
 import time
 
-from tests.integration.profile import require_acceptance
+from tests.integration.profile import require_acceptance, capability
 from tests.integration.queue_check import connection
 from tests.integration.settings_check import call, db, set_and_read, wait_db
 from tests.integration.remote_control import send
@@ -185,6 +185,12 @@ async def local_apply_workflow(transport):
     reselected[0] = dict(defaults[0], qValue=.71)
     persisted_reselected = [dict(b) for b in reselected]
     persisted_reselected[0]['qValue'] = .7
+    [(_, apply_body)] = Frames().feed(fixture['apply'][1]['wire'].encode())
+    intended = peq_value(apply_body)
+    if capability('peq_local_apply'):
+        # V2.73 decodes the 72-byte body as [range + ten 7-byte bands]: the
+        # captured Apply lands as the app intended, and reselection keeps it.
+        malformed = reselected = persisted_reselected = intended
     async with connection(transport) as client:
         original = await call(client.device_setting, 'eq_type')
         await set_and_read(client, 'eq_type', 169)
@@ -213,8 +219,6 @@ async def local_apply_workflow(transport):
         assert await call(client.device_setting, 'eq_master_db') == 0.0
         # The existing JSON helper applies the intended ten-band profile
         # correctly; do not copy the app's malformed bulk hex request.
-        [(tag, body)] = Frames().feed(fixture['apply'][1]['wire'].encode())
-        intended = peq_value(body)
         await call(client.set_peq, intended)
         await set_and_read(client, 'eq_master_db', -6.5)
         await bands_read(client, intended)
@@ -228,7 +232,9 @@ async def local_apply_workflow(transport):
         await persisted(20, saved, master)
         assert rows() == before
         await set_and_read(client, 'eq_type', original)
-    print(f'{transport}: captured Local Apply format mismatch reproduced in readback/SQLite; '
+    outcome = ('applied as intended' if capability('peq_local_apply')
+               else 'format mismatch reproduced')
+    print(f'{transport}: captured Local Apply {outcome} in readback/SQLite; '
           'Reset recovery, correct JSON application, other-slot isolation and baseline restoration PASS', flush=True)
 
 

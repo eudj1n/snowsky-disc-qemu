@@ -14,7 +14,12 @@ def is_stop(event):
     return event[1] == 'a202' and event[2:] == (2, None, None, None)
 
 
-def validate(events, mode, start, order, duration=6):
+def validate(events, mode, start, order, duration=6, start_state=2, last_tick_race=False):
+    """start_state: V2.57 announces each track as loading (2); V2.73 as playing (0).
+
+    last_tick_race: V2.73 can stop before its final progress tick; the time to
+    the terminal sequence then proves the end. V2.57 always sent the tick.
+    """
     assert mode in range(5) and len(order) == 3 and len(set(order)) == 3
     assert events and all(a[0] <= b[0] for a, b in zip(events, events[1:]))
     starts = [i for i, event in enumerate(events) if is_start(event)]
@@ -22,7 +27,7 @@ def validate(events, mode, start, order, duration=6):
     positions = []
     for i in starts:
         _, _, state, name, position, counter = events[i]
-        assert name in order and state == 2
+        assert name in order and state == start_state
         index = order.index(name)
         assert position == index + 1 and counter == f'{index + 1}/3'
         positions.append(index)
@@ -57,8 +62,13 @@ def validate(events, mode, start, order, duration=6):
         assert all(a[2] <= b[2] for a, b in zip(ticks, ticks[1:]))
         complete = stopped or cycle + 1 < len(starts)
         if complete:
-            assert ticks[-1][2] == duration * 1000, 'track did not reach its end'
-            assert ticks[-1][0] - segment[0][0] >= duration - .5
+            if last_tick_race and stopped and cycle == len(starts) - 1:
+                # V2.73 run 2026-12-17: 5000 ms, then stop 6.05 s after the start.
+                assert ticks[-1][2] >= (duration - 1) * 1000, 'track did not reach its end'
+                assert events[-1][0] - segment[0][0] >= duration - .5
+            else:
+                assert ticks[-1][2] == duration * 1000, 'track did not reach its end'
+                assert ticks[-1][0] - segment[0][0] >= duration - .5
             # Decoder-only transitions can omit the transient paused delta.
             # Completion still requires full duration/progress, next metadata,
             # correct queue order and (for the last track) the terminal sequence.

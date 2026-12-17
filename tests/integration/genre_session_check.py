@@ -1,4 +1,5 @@
-"""Genre facade and saved facets on disposable generated V2.57 library media."""
+"""Genre facade and saved facets on disposable generated library media."""
+from tests.integration.profile import capability
 import tempfile
 from controller import DeviceConfig, DiscSession, QueueItem
 from controller.catalog import CatalogReader
@@ -25,6 +26,11 @@ def check():
                 rows = CatalogReader(http).rows(category, style='Genre Ё', **({'album': album} if album else {}))
             expected = tuple(QueueItem(r['pos'], r['name'], r['author']) for r in rows)
             result = session.play_genre('Genre Ё', album=album, index=index, expected=expected)
+            if album is None and index is None and capability('empty_album_play_all_ignored'):
+                # Unverified whole-genre selector: refused before any write.
+                assert result.status == 'not_sent' and not result.mutation_attempted, result
+                print('GENRE SESSION: whole genre refused by the reviewed contract PASS', flush=True)
+                continue
             assert result.status == 'playing' and result.playback.source == source, result
             assert len(result.queue.items) == len(rows), result
             if index is not None:

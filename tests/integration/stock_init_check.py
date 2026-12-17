@@ -1,4 +1,4 @@
-"""Stock-init boot, power events and power-on keys on a disposable V2.57 guest.
+"""Stock-init boot, power events and power-on keys on a disposable guest.
 
 Needs a guest prepared with USERDATA_MB (ci/integration.sh, CI_SCENARIO=stock-init).
 Adds two generated init hooks and a static pin probe to the disposable rootfs
@@ -16,7 +16,7 @@ import time
 from emulator.runtime import gpio, machine
 from emulator.runtime.boot_ready import argv0, holders, own_pid, ready, watched
 from emulator.runtime.keys import Buttons, Device
-from tests.integration.profile import version as firmware_version
+from tests.integration.profile import version as firmware_version, require_acceptance
 
 ROOT = Path('/work/rootfs')
 WORK = Path('/work')
@@ -325,7 +325,9 @@ def check_foreign_ui(device):
     wrapper.chmod(0o755)
     try:
         power('on', BOOT_KEYS='play')                  # 20_boot.sh waits for readiness: this UI's
-        pair = stock(device)
+        # Readiness can precede a settled pair by a moment (seen on V2.57, 2026-12-17).
+        pair = wait(lambda: stock(device), lambda now: set(now) == {'mq_ui', 'mq_player'},
+                    'the foreign-UI pair did not settle', 20)
         assert Path(f'/proc/{pair["mq_ui"]}/cmdline').read_bytes().split(b'\0')[1] == b'/usr/data/emu-ui/mq_ui'
         assert guest('/emu/pinprobe').strip() == '0xF6EFE127', 'keys were not let go'
         card_mounted()
@@ -362,7 +364,7 @@ def check_clean_poweroff_and_direct_boot(device):
 
 def main():
     assert os.environ.get('CI_DISPOSABLE') == '1', 'disposable guest only'
-    assert firmware_version() == '2.57'
+    require_acceptance('stock-init')
     assert (WORK / 'userdata.img').stat().st_size == 83 << 20
     device = Device(ROOT)
     prepare()
