@@ -7,9 +7,12 @@ See [release and support policy](firmware/docs/porting.md).
 
 ## [Current]
 
-Current development since the `v2.57` pre-release; not a published release.
-Active firmware: **V2.57**. Local protocol research is finalized in
-[issue #10](https://github.com/eudj1n/snowsky-disc-qemu/issues/10); see the
+Development since [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/releases/tag/v2.57-r1); not a published release. Active firmware: **V2.57**.
+
+## [v2.57-r1] — 2026-12-17
+
+First stable V2.57 release, validated on commit `75ee885`. Active firmware: **V2.57**.
+Local protocol research is finalized in [issue #10](https://github.com/eudj1n/snowsky-disc-qemu/issues/10); see the
 [controller capability summary](docs/protocol/disc-capabilities.md).
 
 ### Added

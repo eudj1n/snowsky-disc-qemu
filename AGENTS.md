@@ -202,8 +202,8 @@ path that may not exist. In a stock-init guest a netlink port is the player's PI
 - Default development branch: `2.x`; firmware-based release tags `v2.40`, then
   `v2.40-r1` for emulator fixes against the same firmware. See `docs/development/ci.md` for pinned
   CI, secret-backed downloads and release gates. Never log a direct firmware URL.
-  Existing `v2.57` is an immutable pre-release snapshot; keep it and use a new name
-  (next available: `v2.57-r1`) for the eventual stable V2.57 release.
+  Existing `v2.57` is an immutable pre-release snapshot. `v2.57-r1` (2026-12-17, commit
+  `75ee885`) is the stable V2.57 release; the next V2.57 fix release is `v2.57-r2`.
 - Full firmware-free suite: `docker run --rm --network none -v "$PWD:/repo:ro"
   snowsky-disc-qemu-ci bash /repo/ci/test.sh` after `docker build -t snowsky-disc-qemu-ci emulator/docker`.
   `ci/integration.sh` uses a fresh disposable Compose stack, never the interactive volume.

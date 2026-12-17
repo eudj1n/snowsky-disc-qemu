@@ -38,9 +38,9 @@ This is a firmware-based naming convention, not npm/SemVer package versioning.
 Choose an unused firmware-based tag after validation. Do not merely replace the rootfs hash:
 binary patches, diagnostic addresses, UI coordinates and protocol behavior must be checked.
 GitHub immutable releases are enabled: publish only once the release contents are final.
-The existing `v2.57` is retained as a pre-release snapshot; `v2.40` remains the latest
-stable historical release. The next stable V2.57 release uses a new unused name,
-currently `v2.57-r1`. Neither tag has been moved or deleted.
+The existing `v2.57` is retained as a pre-release snapshot; `v2.40` is the historical
+stable release. `v2.57-r1` (2026-12-17, commit `75ee885`) is the stable V2.57 release;
+the next V2.57 fix release uses `v2.57-r2`. No tag has been moved or deleted.
 Deleting an immutable release/tag does not free its name for later reuse, even
 if the repository setting is subsequently disabled. Use an unused `-rN` name;
 do not delete a published tag merely to republish different code under that name.

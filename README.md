@@ -298,8 +298,8 @@ An OTA announcement alone does not replace the working version.
 
 V2.40's runtime profile is still selectable during the transition; its removal
 from current code is a separate task. The historical `v2.40` release is retained.
-The existing `v2.57` is a **pre-release snapshot**; the eventual stable V2.57 release
-will use a new name such as `v2.57-r1`. Hosted firmware CI runs only active V2.57.
+The existing `v2.57` is a **pre-release snapshot**; [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/releases/tag/v2.57-r1) (2026-12-17) is the stable
+V2.57 release. Hosted firmware CI runs only active V2.57.
 
 A daily [OTA monitor](firmware/docs/ota.md) creates one tracking Issue for each newly detected
 main-OS/recovery pair. Firmware analysis, support PRs, release preparation and Issue
