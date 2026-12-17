@@ -213,7 +213,9 @@
     "awake",
     "queue",
     "settings",
-    "themes"
+    "themes",
+    "idle",
+    "idle-usb"
   ],
   "full_scenarios": []
 }

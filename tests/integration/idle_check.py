@@ -1,4 +1,4 @@
-"""Bounded idle-power research on a disposable V2.57 guest, never a LAN bridge."""
+"""Bounded idle-power research on a disposable guest, never a LAN bridge."""
 from tests.integration.profile import (version as firmware_version, profile as firmware_profile, main_os_version, require_acceptance, diagnostic)
 import asyncio
 import argparse
@@ -98,7 +98,9 @@ def quiet_trace(samples):
     assert samples[0][1]['screen'] == 1 and samples[-1][1]['screen'] == 0
     assert any(value['marker'] == 1 for _, value in samples)
     for _, value in samples:
-        assert value['state'] == 2 and value['connected'] == 1, value
+        # Observation only: the V2.57 connected word does not gate idle power-off, and
+        # V2.73's multi-client Link server has no single equivalent in the profile.
+        assert value['state'] == 2 and value.get('connected', 1) == 1, value
         assert value['idle_limit'] == value['idle_counter'] == value['sleep_limit'] == 0, value
         assert value['power_request'] == '0', value
 
