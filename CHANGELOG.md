@@ -19,6 +19,9 @@ Active firmware: **V2.57**. Local protocol research is finalized in
   V2.73's vsync-timestamp page flips and its ioctl-based PCM writer, so the stock UI
   boots with double buffering and local playback is captured. V2.57 stays active.
   [V2.73 report](firmware/docs/reports/2.73.md).
+- Controller reads settings and PEQ with the same frames as the FiiO Control app,
+  which V2.73 requires, and file uploads work when V2.73 cannot list a new folder.
+  [Frame format](docs/protocol/protocol.md#tcp-admission-is-separate-from-local-ipc).
 - Disc Assistant research prototype with Russian/English commands to find and play
   tracks, artists and albums from the device library, pause/resume playback and
   navigate the queue through a persistent text console. [Setup](experiments/disc_assistant/README.md).
