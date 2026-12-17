@@ -345,10 +345,10 @@ empty-body/activation semantics, alias encoded-byte boundaries (including raw
 over-limit diagnostics) and system-theme restoration over direct and
 proxied HTTP. No TCP/WS mode/codec changes, interactive volume or long power
 checks are involved. The same style assertions run in ordinary `full` on V2.57.
-`discovery` is V2.57-only, starts after boot and does not need a media scan. It
+`discovery` runs on V2.57 and the V2.73 candidate (where beacons continue during a connection), starts after boot and does not need a media scan. It
 observes multicast inside the disposable namespace, not across the host/LAN
 boundary. The opt-in phone LAN bridge is never launched by CI or normal Compose.
-`idle` and `idle-usb` are V2.57-only and bypass the always-awake fixture below.
+`idle` and `idle-usb` run on V2.57 and the V2.73 candidate and bypass the always-awake fixture below.
 They set display index 3 (120 seconds) and reviewed idle limits only while their
 disposable guest is stopped. `CI_IDLE_PHASE=quiet|power|all` selects the `idle`
 phases (`all` default); `usb` is also accepted, equivalent to `idle-usb`.

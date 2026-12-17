@@ -1,3 +1,4 @@
+import json
 import socket
 import unittest
 from unittest.mock import Mock, patch
@@ -15,6 +16,26 @@ class DiscoveryTests(unittest.TestCase):
         for data in (b'', b'SNOWSKY DISC\0', b'SNOWSKY DISC\n', b'snowsky disc',
                      b'0599000C0000', b'SNOWSKY DISC' + b'x' * 4096, b'\xff'):
             self.assertIsNone(announcement(data, ('192.0.2.1', 1)))
+
+    def test_v273_json_beacon(self):
+        data = (b'{"device":"SNOWSKY DISC", "mac":"00:11:22:33:44:55", "tcp_port":"12100", '
+                b'"websocket_port":"12104", "protocol":"WEBSOCKET"}')
+        value = announcement(data, ('192.0.2.12', 45678))
+        self.assertEqual(value, dict(name='SNOWSKY DISC', host='192.0.2.12', source_port=45678,
+                                     tcp_port=12100, websocket_port=12104, http_port=12103,
+                                     mac='00:11:22:33:44:55', protocol='WEBSOCKET'))
+
+    def test_malformed_json_beacons_ignored(self):
+        good = {'device': 'SNOWSKY DISC', 'mac': 'm', 'tcp_port': '12100',
+                'websocket_port': '12104', 'protocol': 'p'}
+        for change in ({'device': 'OTHER'}, {'tcp_port': '0'}, {'tcp_port': '70000'},
+                       {'tcp_port': 12100}, {'websocket_port': '-1'}, {'mac': ''},
+                       {'protocol': 'x' * 40}, {'extra': '1'}):
+            data = json.dumps(dict(good, **change)).encode()
+            self.assertIsNone(announcement(data, ('192.0.2.1', 1)), change)
+        for data in (b'{', b'{"device":"SNOWSKY DISC"}', b'[1]', b'{' + b' ' * 600 + b'}'):
+            self.assertIsNone(announcement(data, ('192.0.2.1', 1)))
+        self.assertIsNotNone(announcement(json.dumps(good).encode(), ('192.0.2.1', 1)))
 
     def test_specific_interface_required(self):
         for value in ('0.0.0.0', GROUP, '255.255.255.255', 'en0', '::1'):

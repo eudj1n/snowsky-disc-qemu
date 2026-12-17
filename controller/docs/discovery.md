@@ -13,7 +13,7 @@ IP, TCP/HTTP port, serial number, MAC address or firmware version. TCP 12100 and
 HTTP 12103 are separately known DISC endpoints, not parsed announcement fields.
 
 This is a periodic announcement, not a response to a search query. The V2.57
-thread sends but does not receive discovery probes. **It stops announcing as
+thread sends but does not receive discovery probes. (V2.73 differs; see below.) **It stops announcing as
 soon as a TCP control client is accepted**, before the `0599` handshake. After
 disconnect, announcements resume. An absent beacon is not proof that a device
 is offline: it may already have a client, be asleep, or be behind multicast
@@ -28,6 +28,20 @@ Static evidence in fingerprinted V2.57 `mq_player`:
 - `4dbf48`: Link shutdown clears connected state and closes the UDP socket.
 - MIPS uses its own socket constants: `socket(2,1,0)` here is datagram, not the
   native host's usual interpretation of numeric `SOCK_STREAM`.
+
+### V2.73 candidate
+
+V2.73 sends the same 12-byte `SNOWSKY DISC` packet to the same group and port,
+but **keeps announcing while TCP clients are connected**, before and after the
+handshake (its Link server accepts several clients). Disposable runs on
+2026-12-17 saw beacons about every two seconds in every phase.
+
+Its loop (`510630`) also holds a JSON format,
+`{"device":…, "mac":…, "tcp_port":"…", "websocket_port":"12104", "protocol":…}`,
+sent only when a WebSocket listener exists. That loop opens only the TCP
+listener on 12100; the WebSocket descriptor stays at its initial -1. Nothing
+listens on 12104, so this build falls back to the plain name. `announcement()`
+accepts the JSON form, but its fields come from the format string, not a capture.
 
 Reproduce static inspection with `research/ghidra/DecAt.java` and `RefsTo.java`; do not
 copy V2.40 addresses or commit extracted binaries/decompilation.
