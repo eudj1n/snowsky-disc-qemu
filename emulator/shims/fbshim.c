@@ -169,7 +169,14 @@ void *memcpy(void*dest,const void*src,unsigned long len){
   }
   return p;
 }
+/* tinyshim's PCM ioctls on the descriptor pcm_get_file_descriptor() handed out (V2.73).
+   Weak: without tinyshim loaded, every request takes the usual path. */
+extern long tinyshim_pcm_ioctl(int,unsigned long,void*) __attribute__((weak));
 int ioctl(int fd,unsigned long req,void*arg){
+  if(((req>>8)&0xff)==0x41&&tinyshim_pcm_ioctl){
+    long r=tinyshim_pcm_ioctl(fd,req,arg);
+    if(r!=-100000){ if(r<0){*__errno_location()=-r;return -1;} return (int)r; }
+  }
   if(((req==0x2000410b&&adc_device(fd))||
       (req==0x20004e26&&device_is(fd,"/dev/aw35615"))||
       (req==0x20004d27&&device_is(fd,"/dev/sgm41513")))&&
