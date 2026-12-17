@@ -169,7 +169,9 @@ def check_boot(device):
     assert guest(f'readlink /proc/{daemon}/exe').strip() == '/bin/sleep'
     again = guest('start-stop-daemon -S -b -m -p /run/emu-check/daemon.pid -x /bin/sleep -- 100000; echo $?')
     assert again.split()[-1] == '1' and 'already running' in again, again
-    assert guest('ps | grep -c "[s]leep 100000"').strip() == '1'
+    # Exactly the daemon: V2.73's own init also runs a "usleep 100000" poll loop.
+    daemons = [row for row in guest('ps').splitlines() if row.split()[-2:] == ['/bin/sleep', '100000']]
+    assert len(daemons) == 1, daemons
     return pair
 
 
