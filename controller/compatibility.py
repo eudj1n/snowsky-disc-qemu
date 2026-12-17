@@ -36,6 +36,8 @@ CONTRACTS = {
                     Capability.QUEUE_READ, Capability.QUEUE_NAVIGATION, Capability.CATALOG_SNAPSHOT,
                     Capability.CURRENT_TRACK, Capability.CURRENT_FAVORITE, Capability.VOLUME, Capability.SOUND_SETTINGS}),
 }
+# V2.73 candidate (issue #72): the V2.57 contract, pending firmware integration evidence.
+CONTRACTS[273] = CONTRACTS[257]
 
 
 def supports(version: object, feature: str) -> bool:
