@@ -13,6 +13,8 @@ Analysis methods, diagnostic tools and attributed evidence. Start with the curre
 - [diskOS on V2.40 — historical findings](reports/diskos.md)
 - [diskOS 1.2.0 on V2.57: review for the boot contract](reports/diskos-v257.md)
 - [FiiO Control application evidence](reports/fiio-control-app.md)
+- [Third-party apps in V2.73 (static analysis)](reports/third-party-apps.md)
+- [DISI community firmware (Luxumwww) — source review](reports/disi-mod-firmware.md)
 - [FiiO Control 4.6.0: device profiles and startup synchronization](reports/2026-09-22-fiio-control-profiles.md)
 - [DISC and Android M21: related FiiO Link dialects](reports/m21-comparison.md)
 - [DISC PEQ investigation (V2.57)](reports/peq.md)

@@ -128,6 +128,14 @@ static int fmt_write(void){
   return written == sizeof r ? 0 : -1;
 }
 
+/* Kernel PCM state as the V2.73 writer sees it through SNDRV_PCM_IOCTL_STATUS. */
+#define PCM_SETUP 1
+#define PCM_PREPARED 2
+#define PCM_RUNNING 3
+static unsigned g_cfg[10];                 /* the configuration pcm_get_config() hands back */
+static int g_state = PCM_SETUP;
+static unsigned g_appl;                    /* frames written since pcm_open (appl_ptr) */
+
 /* struct pcm_config: channels@0, rate@4, period_size@8, period_count@12, format@16 (u32 each) */
 struct pcm *pcm_open(unsigned card, unsigned device, unsigned flags, const void *config){
   trace("[tinyshim] pcm_open\n");
@@ -138,6 +146,7 @@ struct pcm *pcm_open(unsigned card, unsigned device, unsigned flags, const void 
   if (config){
     const unsigned *c = (const unsigned *)config;
     if (!c[0] || c[0] > 8 || !c[1] || c[1] > 768000) return (struct pcm *)0;
+    for (unsigned k = 0; k < 10; ++k) g_cfg[k] = c[k];  /* tinyalsa 1.1 struct pcm_config */
     if (c[0]) g_ch = (int)c[0];
     if (c[1]) g_rate = c[1];
     unsigned fmt = c[4]; /* Vendor enum: the stock PCM path uses these signed LE formats. */
@@ -152,6 +161,8 @@ struct pcm *pcm_open(unsigned card, unsigned device, unsigned flags, const void 
   }
   g_stream = -1;                            /* a new configuration is always published */
   g_due_sec = -1;                           /* and its clock starts at the first write */
+  g_state = PCM_SETUP;
+  g_appl = 0;
   stream_state(1);
   audible(1);
   return (struct pcm *)g_pcm;
@@ -160,6 +171,7 @@ int pcm_close(struct pcm *p){
   (void)p;
   if(g_fd >= 0) sys3(__NR_close,g_fd,0,0);
   g_fd=-1;
+  g_state = PCM_SETUP;
   stream_state(0);
   audible(0);
   return 0;
@@ -214,8 +226,7 @@ static void pace(unsigned frames){
   if (wait[0] >= 0) sleep_for(wait);
 }
 
-int pcm_write(struct pcm *p, const void *data, unsigned count){
-  (void)p;
+static int capture(const void *data, unsigned count){
   if (g_fd < 0 || !data) return -1;
   if (g_pcm_bytes && g_pcm_bytes + (unsigned long long)count > CAPTURE_MAX &&
       sys3(__NR_ftruncate, g_fd, 0, 0) == 0){   /* if it fails: append, retry on the next write */
@@ -238,8 +249,89 @@ int pcm_write(struct pcm *p, const void *data, unsigned count){
     stream_state(2);
     audible(i < count ? 2 : 1);
   }
+  return 0;
+}
+
+int pcm_write(struct pcm *p, const void *data, unsigned count){
+  (void)p;
+  if (capture(data, count) < 0) return -1;
   pace(count / (g_ch*g_sb));
   return 0;
+}
+
+/* V2.73 no longer calls pcm_write: it takes the descriptor and drives the stream with the
+ * kernel's PCM ioctls (PREPARE, START, STATUS, REWIND, WRITEI_FRAMES) on a non-blocking fd.
+ * The descriptor handed out is the capture file's; fbshim, which owns ioctl, passes the
+ * PCM ('A') requests on it to tinyshim_pcm_ioctl. Writes use the same capture and DAC clock
+ * as pcm_write, and STATUS derives hw_ptr from that clock: queued frames are those not yet
+ * due. The stream never reports an underrun (as with stop_threshold = boundary). */
+const struct pcm_config *pcm_get_config(const struct pcm *p){ (void)p; return (const struct pcm_config *)g_cfg; }
+int pcm_get_file_descriptor(const struct pcm *p){ (void)p; return g_fd; }
+static void drop(void){ g_due_sec = -1; }
+int pcm_prepare(struct pcm *p){ (void)p; if (g_fd < 0) return -1; drop(); g_state = PCM_PREPARED; return 0; }
+
+/* Frames written but not yet played by the emulated DAC. */
+static unsigned queued(void){
+  long now[2];
+  if (g_due_sec < 0 || sys3(__NR_clock_gettime, CLOCK_MONOTONIC, (long)now, 0) < 0) return 0;
+  long ahead = (g_due_sec - now[0]) * (long)g_rate + (long)g_due_frames
+               - (long)((unsigned)(now[1] / 1000000) * g_rate / 1000u);
+  return ahead > 0 ? (unsigned)ahead : 0;
+}
+
+#define NOT_PCM (-100000)
+#define MIPS_EBADFD 81
+#define MIPS_ENOTTY 25
+static void put32(void *base, unsigned off, unsigned v){ *(unsigned *)((char *)base + off) = v; }
+
+long tinyshim_pcm_ioctl(int fd, unsigned long req, void *arg){
+  if (g_fd < 0 || fd != g_fd) return NOT_PCM;
+  unsigned q, k;
+  switch (req){
+  case 0x20004140:                           /* PREPARE: drop what is queued */
+    drop(); g_state = PCM_PREPARED; return 0;
+  case 0x20004142:                           /* START */
+    if (g_state != PCM_PREPARED) return -MIPS_EBADFD;
+    g_state = PCM_RUNNING; return 0;
+  case 0x406c4120:{                          /* STATUS, struct snd_pcm_status (o32, 108 bytes) */
+    long now[2] = {0, 0};
+    if (!arg) return -22;
+    q = queued();
+    for (k = 0; k < 108; k += 4) put32(arg, k, 0);
+    sys3(__NR_clock_gettime, CLOCK_MONOTONIC, (long)now, 0);
+    put32(arg, 0, (unsigned)g_state);
+    put32(arg, 12, (unsigned)now[0]); put32(arg, 16, (unsigned)now[1]);  /* tstamp */
+    put32(arg, 20, g_appl); put32(arg, 24, g_appl - q);                 /* appl_ptr, hw_ptr */
+    put32(arg, 28, q);                                                   /* delay */
+    k = q < g_buffer_frames ? g_buffer_frames - q : 0;
+    put32(arg, 32, k); put32(arg, 36, k);                                /* avail, avail_max */
+    return 0; }
+  case 0x80044146:{                          /* REWIND: un-queue frames that have not played */
+    unsigned frame = (unsigned)(g_ch * g_sb), n;
+    if (!arg) return -22;
+    n = *(unsigned *)arg; q = queued();
+    if (n > q) n = q;
+    if (n && g_pcm_bytes >= n * frame && sys3(__NR_ftruncate, g_fd, g_pcm_bytes - n * frame, 0) == 0){
+      g_pcm_bytes -= n * frame;              /* the recording keeps only what reaches the DAC */
+      g_appl -= n;
+      while (g_due_frames < n){ g_due_frames += g_rate; --g_due_sec; }
+      g_due_frames -= n;
+    } else n = 0;
+    *(unsigned *)arg = n;
+    return 0; }
+  case 0x800c4150:{                          /* WRITEI_FRAMES, struct snd_xferi {result, buf, frames} */
+    unsigned *x = arg, start;
+    if (!x) return -22;
+    if (g_state == PCM_SETUP) return -MIPS_EBADFD;
+    if (capture((const void *)x[1], x[2] * (unsigned)(g_ch * g_sb)) < 0) return -5;
+    g_appl += x[2];
+    start = g_cfg[5] ? g_cfg[5] : g_buffer_frames;                     /* start_threshold */
+    pace(x[2]);
+    if (g_state == PCM_PREPARED && queued() + 1 >= start) g_state = PCM_RUNNING;
+    x[0] = x[2];
+    return 0; }
+  }
+  return ((req >> 8) & 0xff) == 0x41 ? -MIPS_ENOTTY : NOT_PCM;
 }
 int pcm_read(struct pcm *p, void *data, unsigned count){ (void)p;(void)data;(void)count; return -1; }
 

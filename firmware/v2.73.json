@@ -1,0 +1,219 @@
+{
+  "version": "2.73",
+  "product": "SNOWSKY_DISC",
+  "main_os_version": 273,
+  "recovery_os_version": 18,
+  "source_page": null,
+  "url_secret": "FIRMWARE_V273_URL",
+  "rootfs_chunks": 78,
+  "rootfs_size": 81620992,
+  "rootfs_sha256": "a6d97396d265c9df9ae7fcedc23df34fd1b1f7da30f2e0100f887380007f0073",
+  "binaries": {
+    "usr/bin/mq_player": "6e26f341f19a341d2944e17be690f4fa710017bd1dbe15451bdfd95d7059c07a",
+    "usr/bin/mq_ui": "4565f76f84e90f1db5fd1c23dd3f64ad949d157e080b7dc823951bbbc6a73589",
+    "bin/busybox": "948637b621f09c3e0e709e9c85d80da5b99cd381bb97beabaf2480b99e3bd245",
+    "lib/ld-2.29.so": "0c37c07942b176a223b5fd4e1bcd0b7e5ebdf6205bce727ee0f895dd22caf0e2",
+    "lib/libc-2.29.so": "fb2c85aa7e6933d9ce92530427b8272a9dbfad300696e995b542b93f5fb228b6",
+    "usr/lib/libtinyalsa.so.1.1.1": "5d94f6b00d3c4cbd7e4a0141a3e566054eee4ce857c93cb6742a323be3da5b96"
+  },
+  "key_patch": {
+    "offset": "0x126764",
+    "address": "0x526764",
+    "before": "40004292",
+    "after": "01000224"
+  },
+  "diagnostics": {
+    "keys": {
+      "volume": "0x887900",
+      "screen_on": "0x887909",
+      "single": "0x887945",
+      "double": "0x887946",
+      "hold": "0x887947",
+      "player_context": "0x88b1d4",
+      "state_offset": "0x48",
+      "metadata_suppressed_offset": "0x50"
+    },
+    "network": {
+      "tcp_allowlist": {
+        "table": "0x723ae4",
+        "count": 117
+      },
+      "ready": "0x926e08",
+      "ip": "0x926df8",
+      "storage_type": "0x94782c",
+      "scan_running": "0x9474d4",
+      "callbacks": {
+        "0502": "0x887578",
+        "0201": "0x88757c",
+        "volume_device": "0x947b74"
+      },
+      "expected_callbacks": {
+        "0502": "0x52ebc0",
+        "0201": "0x52ebf8",
+        "volume_device": "0x5299b8"
+      },
+      "scan_stop": "0x8b6f34",
+      "reset_slot": "0x8876f0",
+      "reset_handler": "0x532808"
+    },
+    "http": {
+      "table": "0x71df00",
+      "count": 17,
+      "server": "0x4ef560",
+      "callback": "0x4effb4"
+    },
+    "ui": {
+      "storage": {
+        "auto": [
+          8713776,
+          4
+        ],
+        "sd": [
+          8718288,
+          4
+        ],
+        "modal": [
+          9428477,
+          1
+        ],
+        "locked": [
+          9439013,
+          1
+        ]
+      },
+      "display": {
+        "display_index": [
+          9438993,
+          1
+        ],
+        "display_seconds": [
+          8713920,
+          4
+        ]
+      }
+    },
+    "preferences": {
+      "gapless": [
+        "0647",
+        "PLAY_GAP",
+        8943945,
+        9729376,
+        8943624,
+        5455740
+      ],
+      "folder_jump": [
+        "0687",
+        "FOLDER_JUMP",
+        8943944,
+        9729284,
+        8943536,
+        5455272
+      ],
+      "replay_gain": [
+        "0718",
+        "SYS_REPLAY_GAIN",
+        8943949,
+        9729388,
+        8943636,
+        5456076
+      ],
+      "artist_class_type": [
+        "0648",
+        "ARTIST_CLASS_TYPE",
+        8943947,
+        9730096,
+        8943628,
+        5455904
+      ],
+      "track_display": [
+        "064d",
+        "TRACK_DISPLAY",
+        8943952,
+        9729400,
+        8943544,
+        5455432
+      ],
+      "list_oper_mode": [
+        "064e",
+        "LIST_OPER_MODE",
+        8943959,
+        null,
+        8943548,
+        5455592
+      ]
+    },
+    "output": {
+      "balanced": [
+        "887928",
+        1
+      ],
+      "single_ended": [
+        "887929",
+        1
+      ]
+    },
+    "power": {
+      "screen": [
+        "887909",
+        1
+      ],
+      "mode": [
+        "88790d",
+        1
+      ],
+      "idle_limit": [
+        "887910",
+        4
+      ],
+      "marker": [
+        "887914",
+        1
+      ],
+      "usb_detected": [
+        "88791c",
+        1
+      ],
+      "sleep_limit": [
+        "887920",
+        4
+      ],
+      "sleep_counter": [
+        "947f10",
+        2
+      ],
+      "idle_counter": [
+        "947f12",
+        2
+      ],
+      "previous_marker": [
+        "947f17",
+        1
+      ]
+    }
+  },
+  "ui_layout": {
+    "update_media_lib": [
+      180,
+      220
+    ]
+  },
+  "capabilities": [
+    "usb_power",
+    "display_fixture",
+    "image_route",
+    "theme_styles",
+    "favorite_positions",
+    "sd_hotplug",
+    "vsync_timestamp",
+    "cached_now_playing",
+    "custom_alias_readback"
+  ],
+  "acceptance": [
+    "full",
+    "awake",
+    "queue",
+    "settings",
+    "themes"
+  ],
+  "full_scenarios": []
+}

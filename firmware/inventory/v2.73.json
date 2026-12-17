@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "version": "2.73",
+  "main_os_version": 273,
+  "recovery_os_version": 18,
+  "rootfs_chunks": 78,
+  "encrypted_rootfs_manifest_checked": true,
+  "manifest_signature_verified": false,
+  "firmware_executed": false,
+  "rootfs": {
+    "sha256": "a6d97396d265c9df9ae7fcedc23df34fd1b1f7da30f2e0100f887380007f0073",
+    "size": 81620992
+  }
+}

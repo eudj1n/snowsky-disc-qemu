@@ -77,6 +77,15 @@ values are still readable through `0501`; see [the exact contract](remote-settin
 Button-assignment `0820/0821/0822` and cover/lyrics `064b/064c` tags are also absent
 (static evidence). Conversely, admitted `0426` has no assigned handler.
 
+**Minimum frame length (V2.73).** The rewritten V2.73 parser (`0x50f514`) accepts an
+empty 8-byte frame only for `0425 0435 0445 0501 0511 0105 0202 0599`; `0100` and
+`0103` need at least 16 bytes and every other admitted tag at least 12. A shorter
+frame is discarded with *resync link after invalid or incomplete unknown frame* and
+gets no reply (observed 2026-12-17 for `064a/0813/0603/0824/0639/0629/0712/0607/06d4`).
+The FiiO Control app already frames its reads that way, for example `0639000c0000`,
+`0629000c0000` and `0628001000000009`. The client copies that framing for every
+version.
+
 An invalid tag clears the current receive buffer, potentially dropping coalesced
 valid frames too. Do not batch negative probes with reads. The WS bridge does not
 add stock commands. Reproduce the list offline with fingerprint-validating

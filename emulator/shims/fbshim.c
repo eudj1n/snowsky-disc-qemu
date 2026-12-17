@@ -7,6 +7,7 @@
 #define __NR_readlink 4085
 #define __NR_nanosleep 4166
 #define __NR_getpid 4020
+#define __NR_clock_gettime 4263
 static long sys3(long n,long a,long b,long c){
   register long v0 asm("$2")=n,a0 asm("$4")=a,a1 asm("$5")=b,a2 asm("$6")=c; register long a3 asm("$7");
   asm volatile("syscall":"+r"(v0),"=r"(a3):"r"(a0),"r"(a1),"r"(a2)
@@ -168,7 +169,14 @@ void *memcpy(void*dest,const void*src,unsigned long len){
   }
   return p;
 }
+/* tinyshim's PCM ioctls on the descriptor pcm_get_file_descriptor() handed out (V2.73).
+   Weak: without tinyshim loaded, every request takes the usual path. */
+extern long tinyshim_pcm_ioctl(int,unsigned long,void*) __attribute__((weak));
 int ioctl(int fd,unsigned long req,void*arg){
+  if(((req>>8)&0xff)==0x41&&tinyshim_pcm_ioctl){
+    long r=tinyshim_pcm_ioctl(fd,req,arg);
+    if(r!=-100000){ if(r<0){*__errno_location()=-r;return -1;} return (int)r; }
+  }
   if(((req==0x2000410b&&adc_device(fd))||
       (req==0x20004e26&&device_is(fd,"/dev/aw35615"))||
       (req==0x20004d27&&device_is(fd,"/dev/sgm41513")))&&
@@ -211,6 +219,15 @@ int ioctl(int fd,unsigned long req,void*arg){
     const char id[]="ingenicfb"; for(i=0;i<9;i++)p[i]=id[i];
     wr32(p,20,W*VY*(BPP/8)); wr32(p,32,2); wr32(p,44,W*(BPP/8));
     logmsg("[fbshim] GET_FSCREENINFO smem/line ok\n"); return 0; }
+  /* V2.73's kernel answers FBIO_WAITFORVSYNC with the vsync time: a u64 of CLOCK_MONOTONIC
+     nanoseconds that mq_ui requires to be later than its own clock reading, else its
+     page flip "fails" (EIO after 64 tries) and it drops double buffering. Only for
+     profiles with the reviewed vsync_timestamp capability; older builds pass a u32. */
+  if(req==0x80044620&&arg&&device_is(fd,"/dev/fb0")&&marker_is_one("/emu/vsync-timestamp")){
+    long now[2];
+    if(sys3(__NR_clock_gettime,1/*CLOCK_MONOTONIC*/,(long)now,0)<0)return 0;
+    unsigned long long ns=(unsigned long long)(unsigned long)now[0]*1000000000ULL+(unsigned long)now[1]+1;
+    unsigned char*p=arg; wr32(p,0,(unsigned int)ns); wr32(p,4,(unsigned int)(ns>>32)); return 0; }
   if(req==0x4606&&arg){ /* FBIOPAN_DISPLAY: записать yoffset в /fbpan */
     unsigned char*p=arg; unsigned char yo[4]={p[20],p[21],p[22],p[23]};
     long fd=sys3(__NR_open,(long)"/fbpan",0x241/*O_WRONLY|O_CREAT|O_TRUNC (MIPS)*/,0644);

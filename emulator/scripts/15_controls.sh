@@ -40,6 +40,12 @@ if firmware_supports usb_power; then
   done
   printf '1' > "$ROOTFS/emu/usb-power-supported"
 fi
+# V2.73's kernel returns a vsync timestamp from FBIO_WAITFORVSYNC; its mq_ui needs it for
+# double buffering. Older profiles keep the plain zero-result ioctl.
+printf '0' > "$ROOTFS/emu/vsync-timestamp"
+if firmware_supports vsync_timestamp; then
+  printf '1' > "$ROOTFS/emu/vsync-timestamp"
+fi
 # Keep cable state across guest restarts; no USB gadget/role-switch events.
 # USB_POWER=1|0 sets the cable for this and later boots; empty keeps the stored state.
 case "${USB_POWER:-}" in

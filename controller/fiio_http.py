@@ -67,6 +67,19 @@ def range_body(ranges):
     return json.dumps(ranges, separators=(',', ':')).encode('ascii')
 
 
+class HTTPStatusError(OSError):
+    """A non-200 stock reply; status and body are kept for callers that classify it."""
+
+    def __init__(self, status, body=b''):
+        super().__init__(f'stock HTTP returned {status}')
+        self.status, self.body = status, body
+
+
+# V2.73 answers /dir/ with this 503 when it cannot open the directory: missing,
+# not a directory, or no card. V2.57 answered a missing directory with a blank 200.
+DIRECTORY_UNAVAILABLE = b'{"error":"directory unavailable"}'
+
+
 @dataclass
 class Reply:
     status: int
@@ -104,7 +117,7 @@ class HTTPClient:
             response = connection.getresponse()
             reply = Reply(response.status, {k.lower(): v for k, v in response.getheaders()}, response.read())
             if reply.status != 200:
-                raise OSError(f'stock HTTP returned {reply.status}')
+                raise HTTPStatusError(reply.status, reply.body)
             return reply
         finally:
             connection.close()
@@ -130,6 +143,35 @@ class HTTPClient:
         reply = self.request('GET', '/progress' + quote(sd_path(path, child=True), safe='/'))
         return reply.json() if reply.body else None
 
+    def _absent(self, path):
+        """True when a listing proves PATH absent; False when it is listed.
+
+        A parent the firmware cannot open (V2.73's 503 'directory unavailable')
+        is checked one level up: the parent is missing only if the nearest
+        listable ancestor does not list it. Anything else (no card) raises.
+        """
+        parent = str(PurePosixPath(path).parent)
+        name = PurePosixPath(path).name.casefold()
+        offset = 0
+        for _ in range(100):
+            try:
+                page = self.directory(parent, offset)
+            except HTTPStatusError as error:
+                if (offset or error.status != 503 or error.body.strip() != DIRECTORY_UNAVAILABLE
+                        or parent == '/tmp/sdcard'):
+                    raise
+                if self._absent(parent):
+                    return True
+                raise
+            if any(str(item.get('name', '')).casefold() == name for item in page['items']):
+                return False
+            offset += len(page['items'])
+            if page['total'] is None or offset >= page['total']:
+                return True
+            if not page['items']:
+                raise ValueError('directory pagination made no progress')
+        raise ValueError('directory preflight budget exhausted')
+
     def upload(self, source, destination, *, image=False, overwrite=False,
                before_send=None, on_progress=None):
         destination = sd_path(destination, child=True)
@@ -143,20 +185,8 @@ class HTTPClient:
             # transfer can also block reuse until overwrite is explicitly chosen.
             if self.progress(destination) is not None:
                 raise FileExistsError(destination)
-            parent = str(PurePosixPath(destination).parent)
-            filename = PurePosixPath(destination).name.casefold()
-            offset = 0
-            for _ in range(100):
-                page = self.directory(parent, offset)
-                if any(str(item.get('name', '')).casefold() == filename for item in page['items']):
-                    raise FileExistsError(destination)
-                offset += len(page['items'])
-                if page['total'] is None or offset >= page['total']:
-                    break
-                if not page['items']:
-                    raise ValueError('directory pagination made no progress')
-            else:
-                raise ValueError('directory preflight budget exhausted')
+            if not self._absent(destination):
+                raise FileExistsError(destination)
         # Preflight is best-effort: stock truncates an existing path, with no
         # exclusive-create option. Another writer can race this check.
         with source.open('rb') as data:

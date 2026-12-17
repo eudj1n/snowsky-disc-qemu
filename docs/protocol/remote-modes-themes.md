@@ -208,7 +208,9 @@ Stock quirks confirmed by the regression scenario:
 - **`flag-in-use: 0` still clears the other active theme.** It can leave no theme
   selected. It is not a harmless way to upload a draft.
 - In-limit custom alias is saved correctly in SQLite, but V2.57 GET returns an empty alias
-  header. Do not interpret that header as proof that the name was lost.
+  header. Do not interpret that header as proof that the name was lost. V2.73 returns
+  the stored bytes percent-encoded, including an invalid UTF-8 tail left by the
+  63-byte cut (observed 2026-12-17, direct and proxied).
 - Custom image upload uses a slot-derived path under
   `/usr/data/fiio/wifi_transfer/pic/lock_screen/`, replacing prior image extensions
   for that slot. This is not the SD card media-transfer path.

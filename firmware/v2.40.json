@@ -55,6 +55,12 @@
       "callback": "0x4b9d38"
     }
   },
+  "ui_layout": {
+    "update_media_lib": [
+      180,
+      280
+    ]
+  },
   "capabilities": [],
   "acceptance": [
     "full",

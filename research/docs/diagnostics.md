@@ -1,7 +1,7 @@
 # Read-only firmware diagnostics
 
 `probe_keys.py`, `probe_network.py` and `inspect_http_routes.py` support the pinned
-V2.40 and V2.57 `mq_player` builds. Addresses live in the `diagnostics` section of
+V2.40, V2.57 and candidate V2.73 `mq_player` builds. Addresses live in the `diagnostics` section of
 `firmware/v<version>.json`. Selection uses the full stock SHA-256 after normalizing
 only the existing permitted key-enable instruction; version labels alone are insufficient.
 Unknown binaries and an explicitly mismatched `--version` fail before memory is opened.
@@ -47,19 +47,23 @@ or exits. They are manual diagnostics, not a high-rate viewer transport.
 
 All values below are **guest virtual addresses** in the exact pinned builds.
 
-| Field | V2.40 | V2.57 |
-|---|---|---|
-| Local volume byte | `82e98c` | `83a74c` |
-| Screen-on byte | `82e995` | `83a755` |
-| Single/double/hold assignment bytes | `82e9d2/3/4` | `83a792/3/4` |
-| Player context pointer; state at `+48` | `8321f4` | `83dfc4` |
-| IPv4 ASCII / ready word | `86c020 / 86c030` | `8781a8 / 8781b8` |
-| Storage type / scan worker flag | `88cb9c / 88c844` | `898d2c / 8989d4` |
-| `0502` / `0201` callback slots | `82e634 / 82e638` | `83a3f4 / 83a3f8` |
-| Device-volume callback slot | `88cc44` | `898dd4` |
-| HTTP route table / entries | `6c7a50 / 16` | `6d2580 / 17` |
-| TCP allowlist / entries | Not reviewed | `6d84e0 / 111` |
-| HTTP thread / active callback | `4b9720 / 4b9d38` | `4c0f90 / 4c15a8` |
+| Field | V2.40 | V2.57 | V2.73 (candidate) |
+|---|---|---|---|
+| Local volume byte | `82e98c` | `83a74c` | `887900` |
+| Screen-on byte | `82e995` | `83a755` | `887909` |
+| Single/double/hold assignment bytes | `82e9d2/3/4` | `83a792/3/4` | `887945/6/7` |
+| Player context pointer; state at `+48` | `8321f4` | `83dfc4` | `88b1d4` |
+| IPv4 ASCII / ready word | `86c020 / 86c030` | `8781a8 / 8781b8` | `926df8 / 926e08` |
+| Storage type / scan worker flag | `88cb9c / 88c844` | `898d2c / 8989d4` | `94782c / 9474d4` |
+| `0502` / `0201` callback slots | `82e634 / 82e638` | `83a3f4 / 83a3f8` | `887578 / 88757c` |
+| Device-volume callback slot | `88cc44` | `898dd4` | `947b74` |
+| HTTP route table / entries | `6c7a50 / 16` | `6d2580 / 17` | `71df00 / 17` |
+| TCP allowlist / entries | Not reviewed | `6d84e0 / 111` | `723ae4 / 117` |
+| HTTP thread / active callback | `4b9720 / 4b9d38` | `4c0f90 / 4c15a8` | `4ef560 / 4effb4` |
+
+V2.73 values were derived the same way, function by function in both builds
+(no uniform delta); see the [V2.73 report](../../firmware/docs/reports/2.73.md) for the
+changed FiiO Link server, which has no single `connected` word.
 
 V2.57 static derivation, using `mipsel-linux-gnu-objdump -d` and string/pointer xrefs:
 

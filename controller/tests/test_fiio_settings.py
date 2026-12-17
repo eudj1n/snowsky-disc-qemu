@@ -244,8 +244,8 @@ class SettingTests(unittest.IsolatedAsyncioTestCase):
                 tcp.request.return_value = ws.request.return_value = json.dumps(snapshot).encode()
                 self.assertEqual(tcp.device_setting(name), value)
                 self.assertEqual(await ws.device_setting(name), value)
-                tcp.request.assert_called_with('0501')
-                ws.request.assert_awaited_with('0501')
+                tcp.request.assert_called_with('0501', '')
+                ws.request.assert_awaited_with('0501', '')
 
     def test_preference_snapshot_validation(self):
         for name, field in SETTING_FIELDS.items():
@@ -427,8 +427,8 @@ class SettingTests(unittest.IsolatedAsyncioTestCase):
         ws.request = AsyncMock(return_value=b'0114')
         self.assertEqual(tcp.device_setting('balance'), -20)
         self.assertEqual(await ws.device_setting('balance'), 20)
-        tcp.request.assert_called_once_with('0712')
-        ws.request.assert_awaited_once_with('0712')
+        tcp.request.assert_called_once_with('0712', '0000')
+        ws.request.assert_awaited_once_with('0712', '0000')
 
     async def test_invalid_balance_never_sends(self):
         tcp = Client.__new__(Client)
@@ -469,6 +469,17 @@ class SettingTests(unittest.IsolatedAsyncioTestCase):
         await ws.set_peq([band])
         tcp.socket.sendall.assert_called_once_with(frame('0678', expected))
         ws.send.assert_called_once_with('0678', expected)
+
+
+class QueryFramingTests(unittest.TestCase):
+    def test_reads_use_the_stock_app_framing(self):
+        # V2.73 drops an empty 064a/0813/0603/... frame; the app sends a 0000 payload.
+        from controller.fiio_link import frame
+        from controller.fiio_settings import peq_query, setting_query
+        self.assertEqual(frame(*setting_query('gain')), b'064a000C0000')
+        self.assertEqual(frame(*setting_query('eq_type')), b'0639000C0000')
+        self.assertEqual(frame(*setting_query('gapless')), b'05010008')
+        self.assertEqual(frame(*peq_query()), b'0628001000000009')
 
 
 if __name__ == '__main__':
