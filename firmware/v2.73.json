@@ -209,7 +209,8 @@
   ],
   "acceptance": [
     "full",
-    "awake"
+    "awake",
+    "queue"
   ],
   "full_scenarios": []
 }

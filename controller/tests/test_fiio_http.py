@@ -7,7 +7,7 @@ import unittest
 from urllib.parse import unquote
 from unittest.mock import patch, Mock, call
 
-from controller.fiio_http import HTTPClient, Reply, name_header, range_body, sd_path
+from controller.fiio_http import HTTPClient, HTTPStatusError, Reply, name_header, range_body, sd_path
 
 
 class HTTPTests(unittest.TestCase):
@@ -361,6 +361,37 @@ class HTTPTests(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     HTTPClient().upload(source, '/tmp/sdcard/sample.flac')
                 request.assert_not_called()
+
+
+    def test_unlistable_parent_is_checked_against_its_ancestor(self):
+        # V2.73 answers /dir/ of a directory it cannot open with this 503.
+        unavailable = HTTPStatusError(503, b'{"error":"directory unavailable"}')
+        listings = {
+            '/tmp/sdcard': [{'name': 'Album', 'is_dir': True}],
+            '/tmp/sdcard/Album': [{'name': 'Present.flac', 'is_dir': False}],
+        }
+
+        def directory(path, offset=0, limit=200, **_):
+            if path not in listings:
+                raise unavailable
+            return dict(total=len(listings[path]), items=listings[path], mark=None)
+
+        client = HTTPClient()
+        with patch.object(client, 'directory', side_effect=directory):
+            self.assertTrue(client._absent('/tmp/sdcard/New/Disc 1/Track.flac'))
+            self.assertTrue(client._absent('/tmp/sdcard/Album/Track.flac'))
+            self.assertFalse(client._absent('/tmp/sdcard/Album/present.FLAC'))
+            # The parent is listed by its own parent, yet cannot be opened: not proof.
+            listings['/tmp/sdcard'].append({'name': 'Locked', 'is_dir': True})
+            with self.assertRaises(HTTPStatusError):
+                client._absent('/tmp/sdcard/Locked/Track.flac')
+        # No card: the root itself is unavailable, and other errors are not classified.
+        with patch.object(client, 'directory', side_effect=unavailable):
+            with self.assertRaises(HTTPStatusError):
+                client._absent('/tmp/sdcard/New/Track.flac')
+        with patch.object(client, 'directory', side_effect=HTTPStatusError(503, b'{"error":"media busy"}')):
+            with self.assertRaises(HTTPStatusError):
+                client._absent('/tmp/sdcard/New/Track.flac')
 
 
 if __name__ == '__main__':

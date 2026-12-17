@@ -81,7 +81,11 @@ Directory record:
 ```
 
 `/dir/` returns empty 200 without a count for both an empty directory and a missing
-path; the client preserves `total: null`, not an invented zero. PNGs uploaded
+path; the client preserves `total: null`, not an invented zero. V2.73 instead answers
+`503 {"error":"directory unavailable"}` whenever it cannot open the directory: missing,
+not a directory or no card (observed for a missing path, 2026-12-17). The upload
+preflight treats that reply as "absent" only when the nearest listable ancestor does
+not list the next path component; any other 503 aborts before sending. PNGs uploaded
 successfully in V2.57 were absent from the tested `/dir/` and `/localdir/` listings.
 These are filtered media browsers, not a complete filesystem inventory.
 
