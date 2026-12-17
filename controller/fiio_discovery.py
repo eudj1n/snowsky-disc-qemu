@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Passive DISC multicast discovery. No probes, connections or automatic control.
 
-The V2.57 announcement is the literal product name, not a FiiO Link frame.
+The V2.57 announcement is the literal product name, not a FiiO Link frame. V2.73
+announces a small JSON object with the device name, MAC and Link ports.
 Addresses are untrusted hints from UDP, not authenticated device identities.
 """
 import argparse
@@ -23,13 +24,48 @@ def interface_address(value):
     return str(address)
 
 
+JSON_FIELDS = {'device', 'mac', 'tcp_port', 'websocket_port', 'protocol'}
+
+
+def _port(value):
+    # The stock beacon prints ports with "%u" inside quotes.
+    if not isinstance(value, str) or not value.isascii() or not value.isdigit() or len(value) > 5:
+        raise ValueError('invalid port')
+    port = int(value)
+    if not 0 < port < 65536:
+        raise ValueError('invalid port')
+    return port
+
+
+def _text(value, limit=32):
+    if not isinstance(value, str) or not 0 < len(value) <= limit or not value.isprintable():
+        raise ValueError('invalid text field')
+    return value
+
+
 def announcement(data, peer):
-    """Recognize only the observed DISC payload, without trusting arbitrary names."""
-    if data != PAYLOAD:
+    """Recognize only the observed DISC payloads, without trusting arbitrary names.
+
+    The HTTP port is not announced; 12103 is the stock default, not a claim.
+    """
+    if data == PAYLOAD:
+        address = interface_address(peer[0])
+        return {'name': PAYLOAD.decode('ascii'), 'host': address,
+                'source_port': peer[1], 'tcp_port': 12100, 'http_port': 12103}
+    if not data.startswith(b'{') or len(data) > 512:
         return None
-    address = interface_address(peer[0])
-    return {'name': PAYLOAD.decode('ascii'), 'host': address,
-            'source_port': peer[1], 'tcp_port': 12100, 'http_port': 12103}
+    try:
+        value = json.loads(data.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(value, dict) or set(value) != JSON_FIELDS or value['device'] != PAYLOAD.decode('ascii'):
+        return None
+    try:
+        return {'name': value['device'], 'host': interface_address(peer[0]), 'source_port': peer[1],
+                'tcp_port': _port(value['tcp_port']), 'websocket_port': _port(value['websocket_port']),
+                'http_port': 12103, 'mac': _text(value['mac']), 'protocol': _text(value['protocol'])}
+    except ValueError:
+        return None
 
 
 def listen(interface):
