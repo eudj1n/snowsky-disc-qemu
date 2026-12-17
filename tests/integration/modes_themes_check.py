@@ -52,7 +52,12 @@ def alias_boundaries(http, source, label):
                 saved = db.execute('SELECT ALIAS FROM CUSTOM_THEME WHERE IS_SYSTEM=0').fetchone()[0]
             assert saved == unquote_to_bytes(encoded[:63]), (encoded, saved)
             reply = read_lock_screen(http)
-            assert reply.headers['alias'] == '' and reply.body == source.read_bytes()
+            if capability('custom_alias_readback'):
+                # V2.73 returns the stored bytes percent-encoded, invalid tail included.
+                assert unquote_to_bytes(reply.headers['alias']) == saved, (reply.headers['alias'], saved)
+            else:
+                assert reply.headers['alias'] == '', reply.headers['alias']
+            assert reply.body == source.read_bytes()
             print(f'{label}: alias encoded={len(encoded)} stored-bytes={len(saved)} '
                   f'lossless={saved == alias.encode()}', flush=True)
         finally:
@@ -149,7 +154,7 @@ def themes(host, label):
     assert reply.headers['lock-screen'] == 'time=1;date=1;battery=1;id3=0'
     assert reply.headers['front-color'] == 'r=12;g=34;b=56'
     row = next(r for r in theme_rows() if not r['IS_SYSTEM'])
-    assert row['ALIAS'] == 'Theme + Ё'  # custom GET returns blank alias on V2.57
+    assert row['ALIAS'] == 'Theme + Ё'  # custom GET alias is blank on V2.57
     assert (row['ALPHA'], row['LOCK_TIME'], row['LOCK_DATE'], row['LOCK_BATTERY'],
             row['LOCK_ID3'], row['FRONT_COLOR'], row['USE']) == (70, 1, 1, 1, 0, 0x0c2238, 1)
     assert (ROOT / row['PATH'].lstrip('/')).read_bytes() == source.read_bytes()

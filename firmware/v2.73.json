@@ -205,13 +205,15 @@
     "favorite_positions",
     "sd_hotplug",
     "vsync_timestamp",
-    "cached_now_playing"
+    "cached_now_playing",
+    "custom_alias_readback"
   ],
   "acceptance": [
     "full",
     "awake",
     "queue",
-    "settings"
+    "settings",
+    "themes"
   ],
   "full_scenarios": []
 }
