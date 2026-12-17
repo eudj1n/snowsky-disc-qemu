@@ -9,6 +9,20 @@ from controller.fiio_ws import WSClient
 
 
 class CompatibilityTests(unittest.IsolatedAsyncioTestCase):
+    def test_whole_genre_and_artist_selectors_are_separately_reviewed(self):
+        from controller.compatibility import genre_features, supports
+        self.assertEqual(genre_features(None, None), ('genre_playback', 'genre_whole_playback'))
+        self.assertEqual(genre_features(0, None), ('genre_playback',))
+        self.assertEqual(genre_features(None, 'Album'), ('genre_playback',))
+        self.assertTrue(supports(257, 'genre_whole_playback'))
+        self.assertTrue(supports(273, 'genre_playback'))
+        self.assertFalse(supports(273, 'genre_whole_playback'))
+        from controller.compatibility import artist_features
+        self.assertEqual(artist_features(None, None), ('artist_playback', 'artist_whole_playback'))
+        self.assertEqual(artist_features(1, 'Album'), ('artist_playback',))
+        self.assertTrue(supports(257, 'artist_whole_playback'))
+        self.assertFalse(supports(273, 'artist_whole_playback'))
+
     def test_unknown_and_malformed_versions_are_not_coerced(self):
         for version in (240, 258, 999, None, '257', 257.0, True):
             for feature in CONTRACTS[257] - {'network_check'}:

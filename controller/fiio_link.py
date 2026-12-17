@@ -3,7 +3,7 @@
 from controller.wire import playback_snapshot as playback_snapshot, frame as frame, hex_value as hex_value, play_mode_value as play_mode_value
 from controller.link_commands import ReviewedCommands
 import argparse
-from controller.compatibility import require
+from controller.compatibility import genre_features, require
 import json
 import select
 import socket
@@ -219,7 +219,8 @@ class Client(ReviewedCommands):
         """Play genre tracks, optionally scoped to an album, with a reviewed contract."""
         command = genre_command(genre, index, album)
         version = self.settings().get('soc_version')
-        require(version, 'genre_playback')
+        for feature in genre_features(index, album):
+            require(version, feature)
         verify_genre(http, genre, index, album)
         self.socket.sendall(frame(*command))
 

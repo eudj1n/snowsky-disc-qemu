@@ -363,6 +363,12 @@ class HTTPTests(unittest.TestCase):
                 request.assert_not_called()
 
 
+    def test_status_error_echoes_only_short_stock_error_objects(self):
+        self.assertEqual(str(HTTPStatusError(503, b'{"error":"media busy"}')),
+                         'stock HTTP returned 503: {"error":"media busy"}')
+        for body in (b'<html>secret</html>', b'{"error":"' + b'x' * 90 + b'"}', '{"error":"x"}', b''):
+            self.assertEqual(str(HTTPStatusError(503, body)), 'stock HTTP returned 503')
+
     def test_unlistable_parent_is_checked_against_its_ancestor(self):
         # V2.73 answers /dir/ of a directory it cannot open with this 503.
         unavailable = HTTPStatusError(503, b'{"error":"directory unavailable"}')
