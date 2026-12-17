@@ -201,7 +201,8 @@
     "vsync_timestamp"
   ],
   "acceptance": [
-    "full"
+    "full",
+    "awake"
   ],
   "full_scenarios": []
 }
