@@ -30,3 +30,9 @@ def require_acceptance(scenario):
 
 def diagnostic(key):
     return value(profile(), 'diagnostics.' + key)
+
+
+def ui_point(name):
+    """Visible display pixel of a version-specific UI target (profile ui_layout)."""
+    x, y = value(profile(), 'ui_layout.' + name)
+    return x, y

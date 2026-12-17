@@ -191,6 +191,12 @@
       ]
     }
   },
+  "ui_layout": {
+    "update_media_lib": [
+      180,
+      220
+    ]
+  },
   "capabilities": [
     "usb_power",
     "display_fixture",

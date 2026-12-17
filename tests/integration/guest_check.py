@@ -2,7 +2,7 @@
 
 Only for ci/integration.sh's disposable guest, not an existing interactive session.
 """
-from tests.integration.profile import (version as firmware_version)
+from tests.integration.profile import (version as firmware_version, ui_point)
 import argparse
 import os
 from pathlib import Path
@@ -66,7 +66,7 @@ def scan():
         time.sleep(.5)
     time.sleep(2)
     capture('settings-scrolled')
-    tap(180, 280)
+    tap(*ui_point('update_media_lib'))  # V2.73 adds App management below it
     time.sleep(2)
     capture('library')
     # Sample the actual worker flag across the stock UI-triggered scan. A very
