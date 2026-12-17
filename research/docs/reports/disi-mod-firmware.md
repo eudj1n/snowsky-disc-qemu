@@ -13,7 +13,7 @@ Date: 2026-12-17.
 
 **Licensing:** code is GPL-3.0-only, documentation CC BY 4.0, the online-music module AGPL. The tree also contains decompiled vendor code. Cite facts and link; do not copy code into this MIT repository.
 
-**Owner's direction (2026-12-17):** if the mod moves to V2.73, then after adaptation it becomes the main target for this project.
+**Purpose:** reference only. The project's goal is adapting the emulator to V2.73; this review collects techniques we may reuse. Running or supporting the mod is not a goal.
 
 ## What it is
 
@@ -87,7 +87,9 @@ FiiO's [third-party app mechanism](third-party-apps.md) runs a program *instead 
 
 Because an app runs as root with a writable `/usr/data`, and the `LD_LIBRARY_PATH` above is unchanged, an app could in principle install the librt bridge without flashing (inferred). This is both a possible delivery path and a trust problem: two unsigned root-code paths.
 
-## What the emulator would need
+## What running it in the emulator would take
+
+For reference; not planned.
 
 In priority order. None of this is implemented.
 
