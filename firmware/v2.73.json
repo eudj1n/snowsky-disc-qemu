@@ -206,7 +206,9 @@
     "sd_hotplug",
     "vsync_timestamp",
     "cached_now_playing",
-    "custom_alias_readback"
+    "custom_alias_readback",
+    "discovery",
+    "discovery_while_connected"
   ],
   "acceptance": [
     "full",
@@ -215,7 +217,8 @@
     "settings",
     "themes",
     "idle",
-    "idle-usb"
+    "idle-usb",
+    "discovery"
   ],
   "full_scenarios": []
 }
