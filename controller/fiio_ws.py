@@ -11,7 +11,7 @@ from controller.fiio_library import (genre_command, verify_genre, folder_command
 from aiohttp import ClientSession, ClientTimeout, WSMsgType
 from controller.fiio_link import (Frames, frame, hex_value, list_payload, index_payload,
                        library_request, library_page, playback_snapshot, play_mode_value)
-from controller.fiio_settings import setting_query, setting_command, setting_value, peq_payload, peq_value
+from controller.fiio_settings import setting_query, setting_command, setting_value, peq_payload, peq_query, peq_value
 from controller.fiio_playlist import playlist_command, verify_playlist
 
 
@@ -142,7 +142,7 @@ class WSClient:
         await self.send('0621', '0000')
 
     async def device_setting(self, name):
-        return setting_value(name, await self.request(setting_query(name)))
+        return setting_value(name, await self.request(*setting_query(name)))
 
     async def set_device_setting(self, name, value):
         command = setting_command(name, value)
@@ -151,7 +151,7 @@ class WSClient:
         await self.send(*command)
 
     async def peq(self):
-        return peq_value(await self.request('0628'))
+        return peq_value(await self.request(*peq_query()))
 
     async def set_peq(self, bands):
         payload = peq_payload(bands)

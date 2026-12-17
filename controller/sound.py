@@ -30,7 +30,7 @@ class SoundCommands:
     def sound_setting(self, name: str) -> int:
         if name not in SOUND_SETTINGS:
             raise ValueError('unsupported sound setting')
-        value = setting_value(name, self.request(setting_query(name)))
+        value = setting_value(name, self.request(*setting_query(name)))
         validate(name, value)
         return int(value)
 

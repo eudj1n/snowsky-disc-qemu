@@ -8,7 +8,7 @@ import json
 import select
 import socket
 import time
-from controller.fiio_settings import setting_query, setting_command, setting_value, peq_payload, peq_value
+from controller.fiio_settings import setting_query, setting_command, setting_value, peq_payload, peq_query, peq_value
 from controller.fiio_playlist import playlist_command, verify_playlist
 from controller.fiio_library import (genre_command, verify_genre, folder_command, verify_folder)
 
@@ -177,7 +177,7 @@ class Client(ReviewedCommands):
         self.socket.sendall(frame('0621', '0000'))
 
     def device_setting(self, name):
-        return setting_value(name, self.request(setting_query(name)))
+        return setting_value(name, self.request(*setting_query(name)))
 
     def set_device_setting(self, name, value):
         command = setting_command(name, value)
@@ -186,7 +186,7 @@ class Client(ReviewedCommands):
         self.socket.sendall(frame(*command))
 
     def peq(self):
-        return peq_value(self.request('0628'))
+        return peq_value(self.request(*peq_query()))
 
     def set_peq(self, bands):
         payload = peq_payload(bands)

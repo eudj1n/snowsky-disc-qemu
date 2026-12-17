@@ -52,11 +52,22 @@ def number(value, low, high):
     return value
 
 
+# Payloads the FiiO Control app sends with its reads (captured on V2.57). V2.73's
+# parser drops an empty frame unless the tag is one of a few (0501, 0202, 0105, 0599,
+# 0425/0435/0445/0511); every other command needs at least a four-digit payload.
+QUERY_PAYLOADS = {'0501': '', '0628': '00000009'}
+
+
 def setting_query(name):
+    """(tag, payload) of the getter for NAME, framed as the stock app frames it."""
     tag = spec(name)[0]
     if tag is None:
         raise ValueError(f'{name} has no validated remote getter')
-    return tag
+    return tag, QUERY_PAYLOADS.get(tag, '0000')
+
+
+def peq_query():
+    return '0628', QUERY_PAYLOADS['0628']
 
 
 def setting_command(name, value):
