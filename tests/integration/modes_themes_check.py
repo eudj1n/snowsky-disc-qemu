@@ -84,7 +84,12 @@ async def modes(client, label):
         await set_and_read(client, 'work_mode', 8)
         await set_and_read(client, 'bt_source_codec', original_codec)
         await set_and_read(client, 'work_mode', original_mode)
-    assert (await call(client.settings))['currentVolume'] == volume
+    # V2.73 keeps a volume per mode (UAC/AirPlay/BT 60 here, local 120). After a switch the
+    # reported currentVolume can lag one read behind; SQLite VOLUME stays unchanged.
+    deadline = time.monotonic() + 10
+    while (current := (await call(client.settings))['currentVolume']) != volume:
+        assert time.monotonic() < deadline, f'volume {current} != {volume}'
+        await asyncio.sleep(.5)
     print(f'{label}: USB/local/AirPlay control transitions and all five source codecs persisted; restored', flush=True)
 
 
