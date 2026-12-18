@@ -38,6 +38,13 @@ trigger the notification. All four transitions use one TCP connection. See the
 [wire fixture](../../controller/tests/fixtures/fiio_control_ios_460_modes.json). USB/AirPlay audio
 operation is still outside what the trace establishes.
 
+V2.73 (disposable runs, 2026-12-18): `currentVolume` follows the mode. In USB DAC and
+AirPlay it reported 60 (`UAC_VOLUME`, `AIRPLAY_MEM_VOLUME`) while local `VOLUME` stayed
+120 in SQLite. After a switch the reported value can lag: the first read after
+returning to local still said 60, a later read 120. Wait for it to settle rather than
+reading once; on a slow host a single read failed hosted CI. See the
+[V2.73 report](../../firmware/docs/reports/2.73.md).
+
 Other values occur in the shared handler, including modes absent from the DISC app.
 Their presence does not establish product support. The client rejects them.
 
