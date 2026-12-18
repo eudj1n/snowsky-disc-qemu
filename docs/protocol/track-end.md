@@ -32,8 +32,8 @@ fixture. At EOF the player often briefly sends `{"state":1}`; a later full-run
 trace omitted it between two automatically selected tracks. The final-stop
 sequence below remained intact. See [the discovery-checkpoint failure analysis](../../research/docs/reports/2026-09-19-protocol-checkpoints.md#lan-discovery-investigation-2026-09-16).
 
-V2.73 candidate: each track is announced as playing (state 0); the last progress
-tick can race the stop sequence. After a natural stop, `0202` returns the last
+V2.73: each track is announced as playing (state 0); the last progress
+tick can race the stop sequence or the next track's metadata. After a natural stop, `0202` returns the last
 track's metadata instead of staying silent. See the
 [V2.73 report](../../firmware/docs/reports/2.73.md).
 
