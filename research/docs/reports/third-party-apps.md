@@ -144,6 +144,43 @@ preferable to copying raw ioctl numbers.
   a sample app and an integration scenario would make app development reproducible
   without a player.
 
+## Running stock `mq_player` from an app — static, 2026-12-18
+
+Whether an app can host the ordinary player (as a `ui` package does under
+snowsky-disc-boot), read from the same builds:
+
+- `main` (`0x4089bc`) jumps to the supervisor (`0x52d700`) when `argv[1]` is `--app`,
+  before any zlog, flock, queue or network setup. The supervisor holds no lock or queue
+  that a second, ordinary `mq_player` would need.
+- It opens `x2000_key` with `open` and finds it by `EVIOCGNAME`, without `EVIOCGRAB`, so
+  both processes see the keys. With `long_press_exit: "y"` both react to a long Power.
+- It waits only for its direct child (`waitid` on the PID) and, when the app ends, signals
+  the app's process group: a player the app started in that group ends with it, before
+  `fiio_init.sh` restarts stock. `PR_SET_PDEATHSIG` covers only the app process itself.
+- While the app runs, `fiio_init.sh` neither watches nor restarts anything: an app that
+  starts the player must restart it itself. The handover has already killed
+  `wpa_supplicant` and `udhcpc`; whether the ordinary player brings Wi-Fi back is untested.
+- Settings that avoid double control: `power_manage: "n"` (the player runs its own
+  charging policy), `audio_mode: "self"`, and a deliberate `long_press_exit`. The app must
+  also take the stock UI's role on the `/ui` queue.
+- The card: see [card unmount](../../../firmware/docs/reports/2.73.md#card-unmount--static-2026-12-18). V2.57's
+  `rm -rf` after a failed unmount would have emptied the card the app runs from; V2.73's
+  routine uses `rmdir`.
+
+None of this has run. A stock-init scenario with a minimal soft-float app that starts the
+player would settle it.
+
+## Unofficial SDK
+
+[linuxct/snowsky-disc-sdk](https://github.com/linuxct/snowsky-disc-sdk) (reviewed at
+`8bee464`) is a third-party C SDK for these apps with inferred `libdisc_hw` signatures and a
+static 2.73/2.57 comparison. It has no licence, so it is read for facts only. Its claims of
+several FiiO Link clients agree with the probe above; its WebSocket `/link` and
+`_fiio-link._tcp` claims describe code that the emulator found dormant
+([discovery](../../../controller/docs/discovery.md)). Its examples are hard-float with a
+non-executable stack, which the player's kernel can kill
+([FPU guard](../../../emulator/docs/limits.md#fpu-guard)).
+
 ## Risks and open questions
 
 - An installed app runs as root with write access to `/usr/data` (settings, databases,

@@ -35,7 +35,7 @@ the opt-in host LAN bridge are in [DISCOVERY.md](../../controller/docs/discovery
 |---|---|---|
 | 53/tcp | dnsmasq (DNS) | background |
 | 111/tcp + high (mountd/statd) | rpcbind + NFS RPC daemons | **no exports, no `nfsd`** → NFS is *not* a file-access path (it exists for the NFS *client*, to mount a NAS) |
-| **12100/tcp** | FiiO Link — control, state, library | **auth-free**, one client at a time |
+| **12100/tcp** | FiiO Link — control, state, library | **auth-free**; one client at a time on V2.57, several on V2.73 ([report](../../firmware/docs/reports/2.73.md#several-fiio-link-clients--2026-12-18)) |
 | **12103/tcp** | Stock Mongoose HTTP — `/dir/`, `/audio/`, image and library routes | Active router is not `mg_dash`; no stock WebSocket route established (see [PROTOCOL.md](protocol.md)) |
 | 12101/udp | discovery multicast | `224.0.0.255` |
 

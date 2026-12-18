@@ -17,7 +17,8 @@ or retrying a mutation.
   Stock **HTTP 12103**: files, images, catalog and playlist mutations.
 - WebSocket is our optional TCP adapter, not a native DISC endpoint. Direct guest
   HTTP on host 12113 bypasses the adapter's proxy for diagnosis.
-- Stock TCP is single-client. The future backend owns one connection and one
+- Stock TCP is single-client on V2.57; V2.73 serves several clients
+  ([report](../../firmware/docs/reports/2.73.md#several-fiio-link-clients--2026-12-18)). The future backend owns one connection and one
   reader; browser sessions subscribe to that backend. Serialize queries because
   frames have no request IDs and replies share tags with notifications.
 - Discover through the documented UDP contract or configure the device address.
