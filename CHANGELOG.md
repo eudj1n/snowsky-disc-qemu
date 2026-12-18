@@ -7,13 +7,19 @@ See [release and support policy](firmware/docs/porting.md).
 
 ## [Current]
 
-Development since [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/releases/tag/v2.57-r1); not a published release. Active firmware: **V2.57**.
+Development since [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/releases/tag/v2.57-r1); not a published release. Active firmware: **V2.73** (since 2026-12-18; V2.57 is historical, final release `v2.57-r1`).
 
-- V2.73 candidate: `idle`, `idle-usb` and `discovery` pass on disposable stacks.
+- **V2.73 is now the active firmware** for the default setup and hosted CI. V2.57
+  stays selectable with `FW_VERSION=2.57`; existing pinned `emulator/.env` files are
+  unchanged. V2.73 has no ZIP package, so the CI download also accepts an OTA package
+  directory. The Assistant acceptance stays on V2.57. Physical check: FiiO Control works,
+  except whole-artist/genre Play all, as in the emulator; see the
+  [V2.73 report](firmware/docs/reports/2.73.md).
+- V2.73: `idle`, `idle-usb` and `discovery` pass on disposable stacks.
   V2.73 keeps announcing while clients are connected. The passive discovery
   observer also accepts the JSON beacon format found in that firmware; see
   [discovery](controller/docs/discovery.md).
-- V2.73 candidate: every focused scenario except `sacd` now runs, and `full`
+- V2.73: every focused scenario except `sacd` now runs, and `full`
   includes the same scenario set as V2.57. Behaviour differences are gated by
   profile capabilities and listed in the [V2.73 report](firmware/docs/reports/2.73.md).
   Notable ones: PEQ Local Apply is applied as intended, a cancelled rescan keeps the

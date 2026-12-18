@@ -22,8 +22,9 @@ tests still run with networking disabled.
 `2.x` is the default development branch for firmware 2.x. The obsolete `main`
 branch has been removed; its commits remain in `2.x`. A future incompatible major
 gets `3.x`.
-Firmware V2.57 is the active/default version and the only hosted integration target.
-V2.40's legacy runtime profile remains temporarily, pending a separate cleanup task.
+Firmware V2.73 is the active/default version (since 2026-12-18) and the only hosted
+integration target. The V2.57 and V2.40 runtime profiles remain for explicit selection,
+pending a separate cleanup task.
 Its presence is not a promise of continuing support or backports.
 
 We actively support **one validated firmware** and retain older releases as
@@ -39,8 +40,8 @@ Choose an unused firmware-based tag after validation. Do not merely replace the 
 binary patches, diagnostic addresses, UI coordinates and protocol behavior must be checked.
 GitHub immutable releases are enabled: publish only once the release contents are final.
 The existing `v2.57` is retained as a pre-release snapshot; `v2.40` is the historical
-stable release. `v2.57-r1` (2026-12-17, commit `75ee885`) is the stable V2.57 release;
-the next V2.57 fix release uses `v2.57-r2`. No tag has been moved or deleted.
+stable release. `v2.57-r1` (2026-12-17, commit `75ee885`) is the final stable V2.57 release;
+the first V2.73 release uses `v2.73`, emulator fixes after it `v2.73-r1`. No tag has been moved or deleted.
 Deleting an immutable release/tag does not free its name for later reuse, even
 if the repository setting is subsequently disabled. Use an unused `-rN` name;
 do not delete a published tag merely to republish different code under that name.
@@ -168,14 +169,15 @@ trusted maintainers may change/run this workflow: a ref condition does not prote
 secrets from someone who can edit trusted workflow code.
 
 ```sh
-gh secret set FIRMWARE_V257_URL --repo eudj1n/snowsky-disc-qemu
+gh secret set FIRMWARE_V273_URL --repo eudj1n/snowsky-disc-qemu
 gh workflow run firmware.yml --ref 2.x
 ```
 
-Paste the direct HTTPS ZIP download URL at the hidden prompt; do not pass it as a
+Paste the HTTPS download URL at the hidden prompt: a ZIP update package, or for V2.73
+(which has no ZIP) the OTA package directory, ending in `/`; do not pass it as a
 command argument or put it in `.env`, YAML, docs or a chat. The workflow has no
 version selector: it reads `firmware/active-version` and passes only the profile's
-`url_secret` (currently `FIRMWARE_V257_URL`) as `FIRMWARE_URL` to the download step.
+`url_secret` (currently `FIRMWARE_V273_URL`) as `FIRMWARE_URL` to the download step.
 The unused historical secret may remain stored for archival work, but is not
 passed to current CI jobs. `tests/unit/test_ci_pins.py` checks this selection and
 the trusted-branch policy. See [profile selection](../../firmware/docs/firmware-profiles.md).
@@ -183,13 +185,15 @@ Version, rootfs size/hash, chunk count and exact binary/patch fingerprints are i
 `firmware/v<version>.json`; no direct download URL is committed.
 
 For the daily OTA monitor and verified OTA file access, see [OTA.md](../../firmware/docs/ota.md).
-Firmware integration still uses fixed ZIP inputs.
+Firmware integration uses a fixed secret input, not the live catalog.
 
 `firmware/tools/fetch_firmware.py` receives the secret only in its download step. It requires
 HTTPS (including redirects), suppresses download exception details, bounds ZIP/chunk
-sizes and extracts validated chunk basenames (77 for active V2.57). The legacy local
+sizes and extracts validated chunk basenames (78 for active V2.73, 77 for V2.57). For a
+package directory it reads `md5_file_info.txt`, downloads only the listed main-OS rootfs
+chunks and checks each MD5 before writing it. The legacy local
 V2.40 downloader still validates its 85 chunks until cleanup. It never extracts archive paths,
-kernel or recovery images. The ZIP wrapper itself has no pinned checksum; the actual
+kernel or recovery images. The ZIP wrapper and the MD5 list have no pinned checksum; the actual
 consumed rootfs **is SHA-256 verified before unsquashfs or firmware execution** by
 `00_extract_rootfs.sh`. A changed wrapper is acceptable only if that payload is identical.
 
@@ -200,14 +204,14 @@ The workflow first runs the firmware-free suite on the same commit, then:
    randomly named container/work volume and a separate generated SD directory.
 3. Decrypts/verifies/extracts the selected firmware, checks six binary fingerprints,
    applies its guarded key patch, primes a new config DB, and boots normally.
-   On V2.57, `tests/integration/discovery_check.py` observes stock UDP announcements, suppression
+   On V2.57/V2.73, `tests/integration/discovery_check.py` observes stock UDP announcements, suppression
    before/after a TCP handshake and recovery after disconnect, without changing
    media/settings or exposing LAN ports. See [discovery](../../controller/docs/discovery.md).
 4. Confirms an initially empty TCP catalog, slowly drags to Settings, scrolls to
    Update media lib, taps Update now, and checks all three generated tracks are
    indexed (Unicode WAV and two FLACs with artist/album tags).
 5. Restarts before any track selection, verifies repeated viewer SD eject/insert,
-   busy-card rejection, media preservation and USB charging state; on V2.57 it
+   busy-card rejection, media preservation and USB charging state; on V2.57/V2.73 it
    also verifies the native USB-power flag after cable insertion/removal. It
    waits for insertion-triggered auto-scan completion, exact SD/SQLite/TCP
    agreement and result dismissal before comparing the two transports; a mounted
@@ -229,8 +233,8 @@ The workflow first runs the firmware-free suite on the same commit, then:
 9. Runs [stock HTTP acceptance](../protocol/http-api.md) directly and through the proxy: streamed
    upload with byte-exact file checks, directory operations, catalog paging, and
    custom playlist lifecycle with internal-ID gaps. TCP/WS scans add the uploaded
-   fourth track and remove it from the index after file deletion. V2.57 also uploads PNG.
-   On V2.57, `tests/integration/playlists_check.py` then verifies whole-list and track playback
+   fourth track and remove it from the index after file deletion. V2.57/V2.73 also upload PNG.
+   On V2.57/V2.73, `tests/integration/playlists_check.py` then verifies whole-list and track playback
    over TCP/WS, HTTP queue order/mark, playlist ID gaps, rename/add/remove and
    fresh-preflight rejection after deletion/renaming or with empty lists.
 10. Runs [remote settings/PEQ acceptance](../protocol/remote-settings.md) over TCP/WS, checking
@@ -244,7 +248,7 @@ The workflow first runs the firmware-free suite on the same commit, then:
     control transitions, five codec preferences, five stock lock screens, exact
     custom PNG and metadata, and empty-body/activation quirks. TCP/WS and direct/proxy
     HTTP are exercised.
-12. On V2.57, runs `tests/integration/formats_check.py`: generated two-track CUE/WAV, DSF and DFF,
+12. On V2.57/V2.73, runs `tests/integration/formats_check.py`: generated two-track CUE/WAV, DSF and DFF,
     stock scanning, TCP/HTTP catalog agreement, metadata and positional selection
     over TCP/WS, including CUE queue/favorites. Checks source preservation and
     restores the original three-track index. Records stock ID collisions and
@@ -273,49 +277,50 @@ The workflow first runs the firmware-free suite on the same commit, then:
 Local equivalent using already extracted chunks:
 
 ```sh
-bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+# Historical V2.57: prefix FW_VERSION=2.57 and point at main_os/ota_v257.
+bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Optional local diagnostic PNGs; never uploaded by Actions:
-FW_VERSION=2.57 CI_SHOTS="$PWD/shots/v257" bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SHOTS="$PWD/shots/v273" bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Optional local guest logs, copied before disposable-volume cleanup (success or failure):
-FW_VERSION=2.57 CI_LOGS="$PWD/work/ci-v257" bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_LOGS="$PWD/work/ci-v273" bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Focused queue run: fresh setup/scan/reboot, fresh-empty checks, then TCP/WS queue checks.
-CI_SCENARIO=queue FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=queue bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Focused 0105/0426 reads, including an initially empty queue on TCP and WS.
-CI_SCENARIO=queue-reads FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=queue-reads bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Focused settings/PEQ and balance over TCP/WS, plus guarded persistent sound settings.
-CI_SCENARIO=settings FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=settings bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Stock/system and four custom styles via direct/proxied HTTP; no media scan.
-CI_SCENARIO=themes FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=themes bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Three read-only preferences and six rejected local-only writes over TCP/WS.
-CI_SCENARIO=preferences FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=preferences bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Custom playlist playback and fresh HTTP preflight over TCP and WS.
-CI_SCENARIO=playlists FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=playlists bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Genre/scoped-album/folder selection, bulk-add expansion and index-only deletion.
-CI_SCENARIO=library FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=library bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Seven destructive category-delete cases on disposable generated media only.
-CI_SCENARIO=library-delete FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=library-delete bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Cooperative indexing cancellation, partial catalog and subsequent full scan.
-CI_SCENARIO=scan-cancel FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=scan-cancel bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Destructive library reset, only on the disposable generated-media fixture.
-CI_SCENARIO=library-reset FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=library-reset bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Natural track/list completion for five modes; no seek/next/EOF injection.
-CI_SCENARIO=track-end FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=track-end bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # CUE/DSF/DFF metadata, ambiguous identities and positional selection.
-CI_SCENARIO=formats FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=formats bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Stock UDP announcements before, during and after one control connection.
-CI_SCENARIO=discovery FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=discovery bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Stock rcS/fiio_init.sh boot, watch loop, reboot, power loss, power-on keys, /usr/data image.
-CI_SCENARIO=stock-init FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=stock-init bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # 30.9 GiB partitioned exFAT card, forced removal, emulated wlan0/isolation, stock Reset all.
-CI_SCENARIO=card-network FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=card-network bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Output stream state (pause as silence) and the FPU-trap guard.
-CI_SCENARIO=audio-guards FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=audio-guards bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Battery/settings/serial/cable presets, unlimited lifetime and headless power-off.
-CI_SCENARIO=environment FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=environment bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Natural screen timeout, idle shutdown and explicit local boot/reconnect.
-CI_SCENARIO=idle FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=idle bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Native USB-power detection; paused for more than the five-minute idle limit.
-CI_SCENARIO=idle-usb FW_VERSION=2.57 bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+CI_SCENARIO=idle-usb bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 ```
 
 `CI_SCENARIO` accepts `full` (default), `queue`, `queue-reads`, `settings`, `themes`,
@@ -325,7 +330,7 @@ random-name isolated stack and cleanup. Focused runs execute only their selected
 checks, not unrelated integration scenarios. Most use the shared setup/scan/reboot
 preparation; `scan-cancel`, `library-reset`, `track-end` and `formats` start after boot and prepare their
 own network scans.
-`library` runs on V2.57 and the V2.73 candidate and starts after boot with its own generated tagged FLACs
+`library` runs on V2.73 and V2.57 and starts after boot with its own generated tagged FLACs
 and stock scan. It checks genre/album filter isolation, nested/empty folders,
 guarded TCP/WS selection, direct/proxied bulk add, rejected grouped deletion and
 index-only track deletion/rescan recovery. Source hashes are preserved and the
@@ -337,7 +342,7 @@ It starts after boot, generates its own additional media and compares index,
 favorites, two overlapping playlists and source files for seven DELETE cases,
 then verifies scan recovery and restores the three-track baseline. It checks
 direct/proxied HTTP with TCP/WS state control. See [deletion scope](../protocol/library-delete.md).
-`themes` runs on V2.57 and the V2.73 candidate, starts after boot without a media scan, and calls
+`themes` runs on V2.73 and V2.57, starts after boot without a media scan, and calls
 `modes_themes_check.py --themes-only`. It covers five system slots, read/merge/write/verify system edits (opacity, RGB,
 four styles and independent overlays, original image/SQLite checks and restoration), four custom
 styles with explicit time off/on, full-image and metadata preservation, unsafe
@@ -345,20 +350,20 @@ empty-body/activation semantics, alias encoded-byte boundaries (including raw
 over-limit diagnostics) and system-theme restoration over direct and
 proxied HTTP. No TCP/WS mode/codec changes, interactive volume or long power
 checks are involved. The same style assertions run in ordinary `full` on V2.57.
-`discovery` runs on V2.57 and the V2.73 candidate (where beacons continue during a connection), starts after boot and does not need a media scan. It
+`discovery` runs on V2.73 and V2.57 (where beacons continue during a connection), starts after boot and does not need a media scan. It
 observes multicast inside the disposable namespace, not across the host/LAN
 boundary. The opt-in phone LAN bridge is never launched by CI or normal Compose.
-`idle` and `idle-usb` run on V2.57 and the V2.73 candidate and bypass the always-awake fixture below.
+`idle` and `idle-usb` run on V2.73 and V2.57 and bypass the always-awake fixture below.
 They set display index 3 (120 seconds) and reviewed idle limits only while their
 disposable guest is stopped. `CI_IDLE_PHASE=quiet|power|all` selects the `idle`
 phases (`all` default); `usb` is also accepted, equivalent to `idle-usb`.
 USB acceptance is separate from `all`. These long scenarios are opt-in rather
 than additions to the 25-minute hosted full gate; `full` retains a short native
 USB-flag check. See [power/reconnect scope](../../emulator/docs/idle-power.md).
-`formats` runs on V2.57 and the V2.73 candidate and generates its original fixtures with Python's standard
+`formats` runs on V2.73 and V2.57 and generates its original fixtures with Python's standard
 library. No FFprobe/container dependency is added; SACD ISO and native DSD output
 are not covered. See [scope and reproduction](../protocol/formats.md).
-`track-end` runs on V2.57 and the V2.73 candidate, uses existing Python/SoX dependencies and adds no
+`track-end` runs on V2.73 and V2.57, uses existing Python/SoX dependencies and adds no
 normal Compose setting, image mutation or firmware patch. Event observation is
 bounded at 35 seconds per mode and stops early after proven continuation or a
 terminal sequence plus a two-second quiet tail. Query timeouts alone never pass.
@@ -369,13 +374,13 @@ not a network capability or firmware patch. `CI_DISPOSABLE=1` is supplied only b
 `ci/compose.yml`; the normal Compose stack, setup scripts and interactive settings
 are unchanged. `POWER_SAVE` is not modified. Explicit screen sleep/wake and
 BusyBox reboot-shim binding checks still run.
-`preferences` runs on V2.57 and the V2.73 candidate; it does not change settings or require additional
+`preferences` runs on V2.73 and V2.57; it does not change settings or require additional
 restarts. Read-only SQLite/memory comparisons verify the rejected-write probes.
-`playlists` also runs on V2.57 and the V2.73 candidate and uses only generated custom lists/media; it
+`playlists` also runs on V2.73 and V2.57 and uses only generated custom lists/media; it
 restores the play mode and leaves playback paused on a valid album before cleanup.
-`scan-cancel` runs on V2.57 and the V2.73 candidate and prepares its own baseline through stock network
+`scan-cancel` runs on V2.73 and V2.57 and prepares its own baseline through stock network
 scanning rather than the settings UI. See [the scan contract](../protocol/library-scan.md).
-`library-reset` also runs on V2.57 and the V2.73 candidate; it seeds favorites/custom lists via stock
+`library-reset` also runs on V2.73 and V2.57; it seeds favorites/custom lists via stock
 APIs, checks exact removal/preservation and never touches the interactive volume.
 It explicitly restarts its own guest to separate persistent data from live caches;
 the client helper never reboots. See [the reset contract](../protocol/library-reset.md).
@@ -419,9 +424,9 @@ Secret masking is also not a guarantee
 against careless logging; never add `set -x`, verbose download output, or raw network
 exceptions. A secret also does not preserve an expired/disappeared upstream file.
 
-## V2.57 emulator release scope
+## Emulator release scope
 
-V2.57 integration additionally runs `tests/integration/storage_check.py --disposable`: cold-cache
+V2.57 and V2.73 integration additionally run `tests/integration/storage_check.py --disposable`: cold-cache
 SD discovery, stock remove/add, repeated Auto update with result dismissal, screen
 lock/unlock, and exact Cyrillic add/rename/delete comparisons across SD/SQLite/TCP.
 It uses fingerprinted V2.57/V2.73 UI reads. The legacy V2.40 local scenario remains

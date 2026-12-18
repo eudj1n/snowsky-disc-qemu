@@ -1,7 +1,7 @@
 # Read-only firmware diagnostics
 
 `probe_keys.py`, `probe_network.py` and `inspect_http_routes.py` support the pinned
-V2.40, V2.57 and candidate V2.73 `mq_player` builds. Addresses live in the `diagnostics` section of
+V2.40, V2.57 and active V2.73 `mq_player` builds. Addresses live in the `diagnostics` section of
 `firmware/v<version>.json`. Selection uses the full stock SHA-256 after normalizing
 only the existing permitted key-enable instruction; version labels alone are insufficient.
 Unknown binaries and an explicitly mismatched `--version` fail before memory is opened.
@@ -22,7 +22,7 @@ docker exec snowsky-disc-qemu python3 -m research.diagnostics.inspect_http_route
 docker exec snowsky-disc-qemu python3 -m research.diagnostics.probe_keys --version 2.57 --rootfs /work/rootfs
 # Offline route inspection also works on the host:
 python3 -m research.diagnostics.inspect_http_routes /path/to/mq_player --version 2.57
-# Offline TCP admission table; reviewed only for active V2.57:
+# Offline TCP admission table (reviewed for V2.57; V2.73 comparison in its report):
 python3 -m research.diagnostics.inspect_link_commands /path/to/mq_player --version 2.57
 ```
 
@@ -47,7 +47,7 @@ or exits. They are manual diagnostics, not a high-rate viewer transport.
 
 All values below are **guest virtual addresses** in the exact pinned builds.
 
-| Field | V2.40 | V2.57 | V2.73 (candidate) |
+| Field | V2.40 | V2.57 | V2.73 |
 |---|---|---|---|
 | Local volume byte | `82e98c` | `83a74c` | `887900` |
 | Screen-on byte | `82e995` | `83a755` | `887909` |

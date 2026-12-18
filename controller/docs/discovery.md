@@ -1,6 +1,6 @@
 # DISC LAN discovery and an opt-in phone bridge
 
-Active firmware: V2.57. SACD ISO follow-up is separate in
+Active firmware: V2.73 (V2.57 historical). SACD ISO follow-up is separate in
 [issue #8](https://github.com/eudj1n/snowsky-disc-qemu/issues/8).
 
 ## Stock UDP contract
@@ -29,7 +29,7 @@ Static evidence in fingerprinted V2.57 `mq_player`:
 - MIPS uses its own socket constants: `socket(2,1,0)` here is datagram, not the
   native host's usual interpretation of numeric `SOCK_STREAM`.
 
-### V2.73 candidate
+### V2.73
 
 V2.73 sends the same 12-byte `SNOWSKY DISC` packet to the same group and port,
 but **keeps announcing while TCP clients are connected**, before and after the

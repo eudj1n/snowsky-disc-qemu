@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -6,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from firmware.tools.fetch_firmware import extract_chunks, https_url, main
+from firmware.tools.fetch_firmware import extract_chunks, fetch_package, https_url, main
 
 
 def archive(indices=range(85), extra=None):
@@ -101,3 +102,53 @@ class FirmwareCITests(unittest.TestCase):
              patch('firmware.tools.fetch_firmware.fetch', side_effect=download) as fetch:
             main()
             fetch.assert_called_once()
+
+
+BASE = 'https://example.invalid/package/'
+
+
+def package(count=78, extra=(), corrupt=None):
+    """An OTA package directory as md5_file_info.txt plus files, keyed by URL."""
+    files = {f'main_os/ota_v273/rootfs.squashfs.{index:04d}.{"b" * 64}.enc': bytes([index])
+             for index in range(count)}
+    files.update(dict(extra))
+    lines = [f'{hashlib.md5(data).hexdigest()}  {path}' for path, data in files.items()]
+    served = {BASE + path: data for path, data in files.items()}
+    if corrupt is not None:
+        served[BASE + f'main_os/ota_v273/rootfs.squashfs.{corrupt:04d}.{"b" * 64}.enc'] = b'changed'
+    served[BASE + 'md5_file_info.txt'] = '\n'.join(lines).encode()
+    requested = []
+
+    def get(url, limit):
+        requested.append(url)
+        return served[url]
+    return get, requested
+
+
+class PackageDirectoryTests(unittest.TestCase):
+    def test_only_listed_main_os_chunks_are_downloaded(self):
+        get, requested = package(extra=[('recovery/ota_v18/rootfs.squashfs.0000.' + 'c' * 64 + '.enc', b'r'),
+                                        ('main_os/ota_v273/xImage.0000.' + 'd' * 64 + '.enc', b'k')])
+        with tempfile.TemporaryDirectory() as directory:
+            fetch_package(BASE, directory, '2.73', get)
+            self.assertEqual(len(list(Path(directory).iterdir())), 78)
+        self.assertEqual(len(requested), 79)
+        self.assertFalse(any('recovery' in url or 'xImage' in url for url in requested))
+
+    def test_md5_mismatch_is_rejected(self):
+        get, _ = package(corrupt=5)
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
+            fetch_package(BASE, directory, '2.73', get)
+
+    def test_incomplete_listing_is_rejected_before_download(self):
+        get, requested = package(count=77)
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                fetch_package(BASE, directory, '2.73', get)
+            self.assertFalse(list(Path(directory).iterdir()))
+        self.assertEqual(requested, [BASE + 'md5_file_info.txt'])
+
+    def test_other_version_listing_is_rejected(self):
+        get, _ = package()
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
+            fetch_package(BASE, directory, '2.57', get)

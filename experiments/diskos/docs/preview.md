@@ -4,7 +4,7 @@ This preserves the experiment recorded on **2026-09-13**, using stock **V2.40**
 and diskOS commit `85a327ca56af2676c850f24ddcba5f34135132d4`. It is not part of the
 supported emulator runtime and has no promised maintenance or recurring firmware
 acceptance. The active supported stock firmware remains selected by
-`firmware/active-version` (currently V2.57).
+`firmware/active-version` (currently V2.73).
 
 The source was recovered from experiment commit
 [`1adb3e4`](https://github.com/eudj1n/snowsky-disc-qemu/commit/1adb3e454c03b53d22b5d1d0a0682cd8bd36bb57).

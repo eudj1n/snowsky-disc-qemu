@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Disposable stack, fresh work volume and generated media. Does not use emulator/run.sh or emulator/.env.
-# Usage: bash ci/integration.sh /absolute/path/to/main_os/ota_v257
+# Usage: bash ci/integration.sh /absolute/path/to/main_os/ota_v273
 # Build snowsky-disc-qemu-ci first. Requires Compose >=2.36 and a privileged Docker engine.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

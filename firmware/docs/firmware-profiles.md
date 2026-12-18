@@ -93,6 +93,14 @@ This supports the current single-active-firmware policy. It does not require
 backports or long-term maintenance of old runtime profiles. Removal of the
 remaining V2.40 profile is a separate task.
 
+## Promotion of V2.73 — 2026-12-18
+
+`firmware/active-version` is `2.73`; hosted CI reads `FIRMWARE_V273_URL`, which holds
+the OTA package directory (V2.73 has no ZIP). Evidence: firmware-free suite, disposable
+`full`, `idle`, `idle-usb` and every focused scenario except `sacd`, and the owner's
+physical check, all recorded in the [V2.73 report](reports/2.73.md). The V2.57 profile
+stays for explicit selection; its final release is `v2.57-r1`.
+
 ## Local validation — 2026-09-17
 
 - 312 Python tests and 23 JavaScript tests passed; shell syntax and all four shim

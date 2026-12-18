@@ -75,7 +75,7 @@ case "$cmd" in
     OTA="$(cd -- "$OTA" && pwd)"
     [[ "$OTA" != *$'\n'* && "$OTA" != *$'\r'* ]] || { echo 'OTA path must fit on one line' >&2; exit 1; }
     ls "$OTA"/rootfs.squashfs.*.enc >/dev/null 2>&1 || {
-      echo "no rootfs.squashfs.*.enc in $OTA (point at main_os/ota_v257)" >&2; exit 1;
+      echo "no rootfs.squashfs.*.enc in $OTA (point at main_os/ota_v<version>)" >&2; exit 1;
     }
     # Preserve other settings. Quote dotenv values so spaces, dollars and quotes stay literal.
     escaped="${OTA//\\/\\\\}"
