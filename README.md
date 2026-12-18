@@ -71,7 +71,7 @@ cd snowsky-disc-qemu
 ./emulator/run.sh view
 ```
 
-The reviewed default is selected by `firmware/active-version` (currently V2.57);
+The reviewed default is selected by `firmware/active-version` (currently V2.73);
 `FW_VERSION` in `emulator/.env` can pin an installation to a reviewed version. See
 [firmware profiles](firmware/docs/firmware-profiles.md). Setup verifies and extracts the firmware, builds the shims,
 prepares the emulated SD card, and saves the OTA path in `emulator/.env`. Boot starts the

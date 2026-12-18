@@ -179,22 +179,25 @@ path that may not exist. In a stock-init guest a netlink port is the player's PI
   update `CHANGELOG.md` for emulator changes. Never replace V2.40 hashes/addresses blindly.
 - Keep `CHANGELOG.md` human-readable: short, grouped user-facing outcomes with
   links to domain docs, not packet layouts, test transcripts or experiment logs.
-- Actively support one firmware: the latest validated version (currently V2.57).
+- Actively support one firmware: the latest validated version (currently V2.73, since
+  2026-12-18; V2.57 is historical, released as `v2.57-r1`).
   Develop on `2.x`; preserve older versions as historical release snapshots, without
   promised backports or continuing integration gates. Promote only after validation,
   not on an OTA announcement. Preserve inventories and analysis; see `firmware/docs/porting.md`.
-  V2.40 runtime/diagnostic profiles remain temporarily, but hosted CI runs only V2.57;
-  their removal is a separate implementation task, not part of this policy change.
+  V2.40/V2.57 runtime/diagnostic profiles remain for explicit `FW_VERSION` selection, but
+  hosted CI runs only V2.73; their removal is a separate implementation task.
+  Many protocol notes below were established on V2.57; V2.73 differences are in
+  `firmware/docs/reports/2.73.md` and the profile's capabilities.
 - Read `firmware/docs/firmware-profiles.md` before adding firmware. The single active default
   is `firmware/active-version`; `emulator/.env` may pin a reviewed override. Keep runtime
   capabilities, diagnostic addresses and acceptance selection in the runtime profile.
   Controller compatibility is independent and selected from device `soc_version`,
   never local `FW_VERSION`. Unknown versions do not inherit reviewed capabilities.
-- `FW_VERSION` selects a reviewed runtime profile (default `2.57`, opt-in `2.40`).
+- `FW_VERSION` selects a reviewed runtime profile (default `2.73`, opt-in `2.57`/`2.40`).
   Setup/boot validate product/version and six binary fingerprints before execution.
   Key patch validation normalizes only the permitted instruction, then checks the full
   stock hash and executable PT_LOAD mapping. Read-only key/network/HTTP diagnostics select
-  separately verified V2.40/V2.57 addresses by full binary fingerprint (see
+  separately verified V2.40/V2.57/V2.73 addresses by full binary fingerprint (see
   `research/docs/diagnostics.md`); legacy GDB breakpoint files remain V2.40-specific.
 - Public-release preparation: `docs/development/public-release.md`. Keep passwords out of the root
   README and private-project names out of tracked files. Do not change visibility or
@@ -203,11 +206,12 @@ path that may not exist. In a stock-init guest a netlink port is the player's PI
   `v2.40-r1` for emulator fixes against the same firmware. See `docs/development/ci.md` for pinned
   CI, secret-backed downloads and release gates. Never log a direct firmware URL.
   Existing `v2.57` is an immutable pre-release snapshot. `v2.57-r1` (2026-12-17, commit
-  `75ee885`) is the stable V2.57 release; the next V2.57 fix release is `v2.57-r2`.
+  `75ee885`) is the final stable V2.57 release (no promised backports). The next active
+  release is `v2.73`, then `v2.73-r1` for emulator fixes against the same firmware.
 - Full firmware-free suite: `docker run --rm --network none -v "$PWD:/repo:ro"
   snowsky-disc-qemu-ci bash /repo/ci/test.sh` after `docker build -t snowsky-disc-qemu-ci emulator/docker`.
   `ci/integration.sh` uses a fresh disposable Compose stack, never the interactive volume.
-  V2.57 CI alone presets `LIGTH_ON_TIME=7` (never) while stopped and verifies UI
+  V2.57/V2.73 CI alone presets `LIGTH_ON_TIME=7` (never) while stopped and verifies UI
   index/timeout readback, avoiding screen-timeout interference in long network tests.
   Do not copy this into interactive setup or treat it as a remote-wake fix; see
   `docs/development/ci.md`. `POWER_SAVE` is unchanged in ordinary CI; opt-in `idle`/`idle-usb`
@@ -471,5 +475,5 @@ the UI; backlight-on may still show a clock lockscreen. Click the Auto text row
 (170,141), not its circle. `sd_mount()` primes stock `blkid /dev/mmcblk0p1`: the two
 mmc nodes alias one loop device, and cold enumeration otherwise misses the partition
 name needed by stock hotplug remounting. Cyrillic add/rename/delete are checked in
-`tests/integration/storage_check.py` (V2.57 only). USB export/eject remains unvalidated. See
+`tests/integration/storage_check.py` (V2.57 and V2.73). USB export/eject remains unvalidated. See
 `emulator/docs/settings.md` and `emulator/docs/media-library.md`; do not inject broad netlink broadcasts.

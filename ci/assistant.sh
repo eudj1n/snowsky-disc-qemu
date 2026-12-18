@@ -8,7 +8,9 @@ shift 2
 mkdir -m 700 "$report_arg"
 export ASSISTANT_REPORT_DIR="$(cd "$report_arg" && pwd)"
 exec > >(tee "$ASSISTANT_REPORT_DIR/run.log") 2>&1
-export FW_VERSION="$(cat firmware/active-version)"
+# The accepted Assistant fixture is reviewed for V2.57 only; it stays pinned to that
+# historical profile until it is re-reviewed on the active firmware.
+export FW_VERSION="${FW_VERSION:-2.57}"
 [[ "$FW_VERSION" == 2.57 ]] || { echo 'Assistant fixture is reviewed for V2.57 only' >&2; exit 2; }
 export EMU_IMAGE="${EMU_IMAGE:-snowsky-disc-qemu-ci}"
 task_tmp="$(mktemp -d "${TMPDIR:-/tmp}/disc-assistant-ci.XXXXXXXX")"

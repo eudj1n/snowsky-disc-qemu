@@ -50,6 +50,16 @@ class TrackEndTraceTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             validate(early, 0, 1, ORDER, last_tick_race=True)
 
+    def test_last_tick_may_race_the_next_track(self):
+        # V2.73 full run 2026-12-18: B ended at 5000 ms; C's metadata came 6.08 s after B's.
+        events = [e for e in trace([1, 2], True) if not (e[1] == 'a103' and e[0] == 6)]
+        self.assertEqual(validate(events, 0, 1, ORDER, last_tick_race=True), [1, 2])
+        with self.assertRaises(AssertionError):
+            validate(events, 0, 1, ORDER)
+        short = [e for e in events if not (e[1] == 'a103' and e[0] == 5)]
+        with self.assertRaises(AssertionError):
+            validate(short, 0, 1, ORDER, last_tick_race=True)   # 4000 ms is not the end
+
     def test_random_does_not_pin_a_permutation(self):
         for positions in ([1, 2, 0, 2], [1, 0, 1, 2]):
             validate(trace(positions, False), 1, 1, ORDER)

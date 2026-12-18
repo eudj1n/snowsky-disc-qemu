@@ -36,7 +36,7 @@ CONTRACTS = {
                     Capability.QUEUE_READ, Capability.QUEUE_NAVIGATION, Capability.CATALOG_SNAPSHOT,
                     Capability.CURRENT_TRACK, Capability.CURRENT_FAVORITE, Capability.VOLUME, Capability.SOUND_SETTINGS}),
 }
-# V2.73 candidate (issue #72): the V2.57 contract, pending firmware integration evidence.
+# V2.73 (issue #72): the V2.57 contract, reviewed by disposable integration and a physical check.
 # Play all with an empty album (whole genre, type 8; whole artist, type 7) is
 # ignored by V2.73 (disposable run, 2026-12-17).
 CONTRACTS[273] = CONTRACTS[257] - {'genre_whole_playback', 'artist_whole_playback'}

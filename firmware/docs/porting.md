@@ -57,10 +57,11 @@ ship against the current firmware. The next vendor release is a handoff point,
 not the only opportunity to publish. Historical releases normally remain intact;
 deleting any published release/tag requires explicit owner approval.
 
-**Current transition:** V2.57 is active. V2.40's historical `v2.40` release remains;
-its runtime/diagnostic profile is still present until a separate cleanup task
-removes it. Hosted integration runs only V2.57. This change does not remove those files
-or rewrite past validation results. V2.40 is no longer an ongoing release gate.
+**Current transition:** V2.73 is active since 2026-12-18. V2.57 is historical: its
+stable release is `v2.57-r1`, and its profile stays for explicit selection, as V2.40's
+does, until a separate cleanup task. Hosted integration runs only V2.73. This change
+does not remove those files or rewrite past validation results. V2.57 and V2.40 are no
+longer ongoing release gates.
 
 The OTA monitor does not promote or retire firmware automatically. See
 [OTA.md](ota.md) for issue tracking and [CI.md](../../docs/development/ci.md) for release gates.

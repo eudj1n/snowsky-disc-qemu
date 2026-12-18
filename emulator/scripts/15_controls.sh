@@ -58,7 +58,7 @@ esac
 # pb20 and the ADC channel 2 thresholds were read from the V2.57 player; the ADC nodes and
 # their enable ioctl exist only for profiles with the reviewed power ABI.
 case "${JACK:-}" in
-  3.5|4.4|none) firmware_supports usb_power || { err "JACK is reviewed for V2.57 only"; exit 1; } ;;
+  3.5|4.4|none) firmware_supports usb_power || { err "JACK is reviewed for V2.57 and V2.73 only"; exit 1; } ;;
 esac
 case "${JACK:-}" in
   3.5) printf '3' > "$ROOTFS/emu/jack" ;;

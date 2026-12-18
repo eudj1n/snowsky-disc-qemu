@@ -62,10 +62,12 @@ def validate(events, mode, start, order, duration=6, start_state=2, last_tick_ra
         assert all(a[2] <= b[2] for a, b in zip(ticks, ticks[1:]))
         complete = stopped or cycle + 1 < len(starts)
         if complete:
-            if last_tick_race and stopped and cycle == len(starts) - 1:
-                # V2.73 run 2026-12-17: 5000 ms, then stop 6.05 s after the start.
+            if last_tick_race:
+                # V2.73 runs 2026-12-17/18: 5000 ms, then the stop or the next track's
+                # metadata about 6.05 s after the start.
+                finish = events[end][0] if end < len(events) else events[-1][0]
                 assert ticks[-1][2] >= (duration - 1) * 1000, 'track did not reach its end'
-                assert events[-1][0] - segment[0][0] >= duration - .5
+                assert finish - segment[0][0] >= duration - .5
             else:
                 assert ticks[-1][2] == duration * 1000, 'track did not reach its end'
                 assert ticks[-1][0] - segment[0][0] >= duration - .5
