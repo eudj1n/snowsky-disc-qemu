@@ -70,10 +70,11 @@ program is an ordinary file on the card, and the user installs it from the stock
      OTG through `/dev/aw35615` and `/dev/sgm41513`, and watches capacity and USB input
      through the ADC;
    - with audio `managed`, first prepares the output (`0x5275b0`): mixer `LO3_MUX` = `LI11`
-     (DMA3 → I2S3), about a dozen CS43131 ioctls on `/dev/cs43131` and `/dev/cs43131c`, and
-     an open/prepare/close of `hw:0,3`. The app then opens the PCM itself. With `self`, the
-     app does all of this. The same preparation is available as
-     `mq_player --prepare-third-party-audio`.
+     (DMA3 → I2S3), fourteen CS43131 ioctls on `/dev/cs43131` and `/dev/cs43131c`, and
+     an open/prepare/close of `hw:0,3`. It keeps both DAC descriptors open until the app
+     ends; the app then opens the PCM itself. With `self`, the app does all of this.
+     `mq_player --prepare-third-party-audio` runs the same steps but then closes the DAC
+     descriptors ([audio preparation](#audio-preparation--static-2026-12-19)).
 
 Screen, backlight, sleep and input belong to the app in both modes. The supervisor does
 not dim or suspend anything.
@@ -125,8 +126,8 @@ No stock program links it, and no header ships in the image. Its exports:
 | Display | `disc_hw_screen_set`, `disc_hw_backlight_get/set`, `disc_hw_touch_set_awake` | `/dev/lcd_st77916` ioctls `ef01/ef02`, backlight sysfs, `/dev/cst816t` ioctls `ef03/ef07` |
 | Battery | `disc_hw_battery_voltage_uv/current_raw/temperature_decic` | `cw221X-bat` sysfs |
 
-Signatures are not recovered. The library is the vendor's intended interface, so it is
-preferable to copying raw ioctl numbers.
+The audio signatures are recovered [below](#libdisc_hwso1-audio); the others are not. The
+library is the vendor's intended interface, so it is preferable to copying raw ioctl numbers.
 
 ## What this enables for this project
 
@@ -142,8 +143,9 @@ preferable to copying raw ioctl numbers.
   `power_manage` and `long_press_exit` either way ([below](#in-the-emulator--2026-12-19)).
   Known gaps:
   - `fbshim` passes `0x2000ef07` (touch) and the CS43131 control ioctls through;
-  - managed audio goes through the ioctl PCM path modelled by `tinyshim`; not yet run
-    with an app;
+  - a managed app does not start: the guest has no `/dev/snd/controlC0`, so the
+    supervisor's audio preparation stops at the mixer with status 1
+    ([run](#in-the-emulator), 2026-12-19);
   - a static app reads the input files through qemu: at their end it gets 0, never
     `EAGAIN` ([keys](../../../emulator/docs/keys.md#non-blocking-readers-2026-12-19));
   - charging is a recorded request, with no current or battery response
@@ -217,6 +219,220 @@ On any of these it sends SIGTERM to the app's process group, checks it ten times
 power management and closes the key. With long-press `n` no device is opened, and the
 `poll` of descriptor -1 is a plain 100 ms wait.
 
+## Audio preparation — static, 2026-12-19
+
+Read with MIPS binutils from `mq_player` `6e26f341…`, `usr/lib/libdisc_hw.so.1` `5355c720…`,
+`libtinyalsa.so.1.1.1` `5d94f6b0…` and the V2.73 kernel (`xImage` plaintext `74c021b7…`, the
+OTA's own chunk name; vmlinux base `0x80010000`). Addresses belong to these builds. Plain
+statements are read from the code; *inferred* marks a meaning the code does not show.
+Only the mixer step has run ([below](#in-the-emulator)); nothing has run on a player.
+
+### Managed: `0x5275b0` (`dac_control.c`)
+
+The supervisor calls it after the key and power set-up, before `fork`. A failure ends the
+supervisor with status 1, and the app never starts.
+
+1. **Mixer.** tinyalsa `mixer_open(0)` (`/dev/snd/controlC0`, `O_RDWR`),
+   `mixer_get_ctl_by_name("LO3_MUX")`, `mixer_ctl_set_enum_by_string(ctl, "LI11")`,
+   `mixer_close`.
+2. **DACs.** `open("/dev/cs43131", O_RDWR|O_CLOEXEC)` (L), then
+   `open("/dev/cs43131c", O_RDWR|O_CLOEXEC)` (R); both opens run before either result is
+   checked. The descriptors go to the stock player's DAC slots `0x887980` (L) and
+   `0x88797c` (R).
+3. **Fourteen ioctls**, in this order. `errno` is cleared before each; a negative return
+   with `errno` still 0 counts as success. A `u8` argument is a pointer to one byte.
+
+   | # | fd | Request | Argument | Meaning |
+   |---|---|---|---|---|
+   | 1 | L | `0x20004d30` | none (0) | power up |
+   | 2 | L | `0x80014d38` | `u8` 3 | mode |
+   | 3 | R | `0x80014d3c` | `u8` 3 | mode |
+   | 4 | L | `0x80014d38` | `u8` 0 | mode: PCM |
+   | 5 | R | `0x80014d3c` | `u8` 0 | mode: PCM |
+   | 6 | L | `0x80014d34` | `u8` 2 | rate code (48 kHz) |
+   | 7 | R | `0x80014d36` | `u8` 2 | rate code |
+   | 8 | L | `0x80014d29` | `u8` 0 | width code (32-bit) |
+   | 9 | R | `0x80014d32` | `u8` 0 | width code |
+   | 10 | L | `0x80014d2d` | `u8` 72 | attenuation, volume A |
+   | 11 | L | `0x80014d42` | `u8` 72 | attenuation, volume B |
+   | 12 | R | `0x80014d2f` | `u8` 72 | attenuation, volume A |
+   | 13 | R | `0x80014d44` | `u8` 72 | attenuation, volume B |
+   | 14 | L | `0x20004d2e` | none (0) | unmute |
+
+   The numbers are the MIPS encoding: `_IO('M', n)` is `0x20004d00 | n` and
+   `_IOW('M', n, 1 byte)` is `0x80014d00 | n`. The meanings come from stock's own users
+   of the same requests (`dac_power_up`, `cs43131_sample_write`, the volume routine
+   `0x527c9c`), `libdisc_hw`'s function names and the kernel driver (below).
+4. **PCM probe.** `pcm_open(0, 3, 0, &cfg)`, `pcm_is_ready`, `pcm_prepare`, `pcm_close`.
+5. Returns 0 with L and R open.
+
+On a failure it prints one line to stderr (the app log, `process_failed.txt`): *cannot open
+x2000 mixer*, *cannot route DMA3 to I2S3* (no control, or a non-zero set), *cannot open
+CS43131 devices*, *CS43131 ioctl %#lx: %s*, *cannot allocate PCM handle* or *hw:0,3: %s*
+(`pcm_get_error`), each prefixed *Third-party audio:*. It then closes the PCM if open, L,
+then R, and returns -1. No mute or power-down request is sent.
+
+### PCM probe
+
+This tinyalsa's `pcm_config` is eight words (32 bytes): channels 2, rate 48000,
+period_size 1920, period_count 2, format 7, start/stop/silence thresholds 0. Its format
+enum puts S16_LE at 0, S24_3LE at 5 and S32_LE at 7; 7 becomes `SNDRV_PCM_FORMAT_S32_LE`
+(10), 32 bits. With flags 0 (playback, blocking, no mmap) the kernel sees:
+
+1. `open("/dev/snd/pcmC0D3p", O_RDWR)`, then `SNDRV_PCM_IOCTL_INFO` (`0x41204101`).
+2. `HW_PARAMS` (`0xc25c4111`): ACCESS RW_INTERLEAVED (3), FORMAT S32_LE (10), SUBFORMAT
+   STD (0); exactly SAMPLE_BITS 32, FRAME_BITS 64, CHANNELS 2, PERIODS 2, RATE 48000;
+   PERIOD_SIZE at least 1920. Other intervals are left open.
+3. `SW_PARAMS` (`0xc0684113`): tstamp_mode 1, period_step 1, avail_min 1, xfer_align 960,
+   start_threshold 1920 (tinyalsa's half-buffer default for 0), stop_threshold 3840,
+   silence 0, boundary `0x78000000`.
+4. tinyalsa maps the status and control pages (offsets `0x80000000`, `0x81000000`;
+   `SYNC_PTR` if refused).
+5. `PREPARE` (`0x20004140`), then unmap and `close`. No `DROP` or `DRAIN`.
+
+Closing frees the stream, so only the check remains. Stock's own 48 kHz playback uses
+the same 1920 × 2 ([audio](../../../emulator/docs/audio.md)).
+
+### The mixer step without tinyalsa
+
+tinyalsa lists the controls (`ELEM_LIST` `0xc0485510`, `ELEM_INFO` `0xc1105511` each),
+finds `LO3_MUX` by name, reads its item names with `ELEM_INFO`, and on a match sends
+`ELEM_WRITE` (`0xc2c85513`): a zeroed `snd_ctl_elem_value` with `id.numid` and
+`value.enumerated.item[0]` = the index. It requires type ENUMERATED (3).
+
+The index is in the kernel's `as-dsp.c` (Ingenic AudioSystem): sixteen enums at
+`0x808f7bac` + `0x48`·k, each with 17 items, no value table, and texts `0x80703250` =
+`UNUSED`, `LI0` … `LI15`. Their controls (iface MIXER, info `snd_soc_info_enum_double`,
+`0x804e6388` by ksymtab) belong to the DAPM muxes `LO0_MUX` … `LO15_MUX`; a route joins
+`LO3_MUX` to *BAIC3 playback*. **`LI11` is item 12.** That the ALSA name is the widget's is
+*inferred* from ASoC's naming of mux controls; stock finds the control by that name.
+
+With raw ioctls on `/dev/snd/controlC0` (`O_RDWR`), o32 offsets:
+- `snd_ctl_elem_id` (64 bytes): numid 0, iface 4, device 8, subdevice 12, name 16 (44),
+  index 60;
+- `snd_ctl_elem_info` (272): type 64, count 72, enumerated items 80, item 84, name 88;
+- `snd_ctl_elem_value` (712): `value.enumerated.item[0]` at 72.
+
+`ELEM_INFO` with numid 0, iface 2 (MIXER) and name `LO3_MUX` should return the numid,
+type 3 and 17 items (ALSA's lookup by name, *inferred* for this kernel; stock lists
+instead); item 12 should read back `LI11`. Then `ELEM_WRITE` with that numid and item 12.
+The route is kernel state and survives the close.
+
+### Codes and values
+
+- **Rate code** (stock `cs43131_sample_write` `0x527fe4`; library table `0x3338`):
+  44100 → 1, 48000 → 2, 88200 → 3, 96000 → 4, 176400 → 5, 192000 → 6, 352800 → 7,
+  384000 → 8. Stock sends 2 for any other rate (0 for 3200); the library refuses others.
+  The driver writes the byte unchanged to codec register `0x01000B`.
+- **Width code** (stock): 32-bit 0, 24-bit 5, 16-bit 10, 8-bit 15; driver register
+  `0x01000C`. Managed sends 0, matching S32_LE.
+- **Mode** (L `0x38`, R `0x3c`): stock sends its DSD flag, 0 for PCM. In both drivers, 3
+  only marks the state "not PCM"; 0 then runs the PCM initialisation, which it skips when
+  the state is already PCM. So 3 then 0 forces it (*inferred* purpose).
+- **Attenuation**: a byte, 0–255 in the library, written to codec register `0x090002`
+  (requests `0x2d`/`0x2f`) or `0x090001` (`0x42`/`0x44`) of each chip, PCM volume A and B
+  in the datasheet. Managed and the library's default use 72. At the datasheet's 0.5 dB a
+  step, that is −36 dB (*inferred*).
+- **Mute** `0x20004d2d`, **unmute** `0x20004d2e`, **power** up `0x20004d30` / down
+  `0x20004d2f`: no argument, sent on L only; the left driver applies each to both chips.
+  The library maps `set_mute(1)` to `0x2d`, `set_mute(0)` to `0x2e` and `set_power(0)` to
+  `0x2f`.
+- Not used by managed: **filter** L `0x80014d3e`, R `0x80014d40`, index 0–5 → byte
+  `00 80 c0 40 20 02` (the same table in stock and the library); **DRE** L `0x80014d46`, 0
+  or 1.
+
+### DAC descriptors in the kernel
+
+- Opening `/dev/cs43131` (`0x804928fc`) switches the `dac_pwr_en` GPIO on, pulses
+  `dac_rst`, switches `dac_amp1`/`dac_amp2` off, writes the codec's initial registers and
+  marks the state PCM. Its `release` (`0x80492678`) runs the mute path on both chips,
+  writes `0xF2` to their register `0x020000` and switches all four GPIOs off. Neither
+  counts opens. **Closing the left descriptor cuts the DAC's power.**
+- Opening `/dev/cs43131c` (`0x804939e0`) switches the two amp GPIOs on; its `release`
+  (`0x804932ac`) only logs.
+- The left mode 0 switches the amp GPIOs off and the right mode 0 switches them on, so
+  the table's order matters, as does opening L before R.
+- *Inferred* from this: while audio plays, keep one L descriptor open and do not open or
+  close a second one; a second open resets the codec, and its close powers it down.
+
+### Release at app exit
+
+When the app's process group is gone (`SIGTERM`, up to ten checks at 100 ms, `SIGKILL`,
+`waitpid`), `0x52754c` closes L, then R, with no ioctl. Power management then ends and the
+key closes. The app's PCM is already closed by its exit. A failed `fork` runs the same
+release.
+
+### `--prepare-third-party-audio` and `FIIO_APP_AUDIO_MODE`
+
+- `main` (`0x4089bc`) takes `--prepare-third-party-audio` only as the single argument:
+  `0x527be0` calls `0x5275b0`, closes L and R, and exits 0, or 1 on failure. Nothing in the
+  image runs it. As closing L powers the DAC down, only the mixer route outlasts it
+  (*inferred*): an app in `self` mode must open and configure the DACs itself.
+- Only the supervisor's child sets the variable, before `execl`, and only in `managed`:
+  `setenv("FIIO_APP_AUDIO_MODE", "managed", 1)`. In `self` it is not set: `fiio_init.sh`
+  does not export it, nothing else in the image names it, and `libdisc_hw` imports no
+  `getenv`.
+- The DAC descriptors are close-on-exec, so a managed app inherits none.
+
+### `libdisc_hw.so.1` audio
+
+Signatures, *inferred* from the code; every function except `close` returns 0 or a
+negative errno:
+
+```c
+int  disc_hw_audio_open(struct disc_hw_audio **out, unsigned rate);
+void disc_hw_audio_close(struct disc_hw_audio *h);          /* NULL is ignored */
+int  disc_hw_audio_set_rate(struct disc_hw_audio *h, unsigned rate);
+int  disc_hw_audio_set_filter(struct disc_hw_audio *h, unsigned index);   /* 0-5 */
+int  disc_hw_audio_set_dre(struct disc_hw_audio *h, unsigned on);         /* 0, 1 */
+int  disc_hw_audio_set_attenuation(struct disc_hw_audio *h, unsigned left, unsigned right);
+int  disc_hw_audio_set_mute(struct disc_hw_audio *h, unsigned mute);      /* 0, 1 */
+int  disc_hw_audio_set_power(struct disc_hw_audio *h, unsigned on);       /* 0, 1 */
+```
+
+`open` checks the rate, then opens `/run/disc-hw-audio.lock`
+(`O_RDWR|O_CREAT|O_NOFOLLOW|O_CLOEXEC`, 0600) and takes `flock(LOCK_EX|LOCK_NB)`; a held
+lock gives `-EBUSY`. It then sets the mixer as stock does, opens L and R
+(`O_RDWR|O_CLOEXEC`) and sends ioctls 1–14 above, with the rate's code in 6–7 and,
+between 13 and 14, a filter or DRE value only if one was set (never at `open`). It has
+no PCM step. Errors: `-EINVAL` (bad argument or rate), `-ENOMEM`, `-EBUSY`, `-ENODEV` (no
+mixer or control), `-EIO` (route write failed without `errno`), and for a setter while
+powered off `-EHOSTDOWN` (147 on MIPS).
+
+`set_rate` and `set_filter` mute, send the pair, then restore the earlier mute state
+(staying muted on failure); they do not resend the mode. `set_power(1)` repeats the
+sequence and ends muted; `set_power(0)` sends `0x20004d2f`. `close` closes R, L, then the
+lock, with no ioctl.
+
+| | `mq_player` managed | `libdisc_hw` |
+|---|---|---|
+| Lock | none (no reference to the lock file) | `/run/disc-hw-audio.lock` |
+| Order | mixer, L, R, ioctls, PCM probe | lock, mixer, L, R, ioctls |
+| Rate | 48 kHz only (code 2) | the eight rates above |
+| PCM | open/prepare/close probe | none |
+| Close | L, then R | R, L, lock |
+| Failure | message, status 1, no app | negative errno |
+
+*Inferred*: in `managed` an app should not call `disc_hw_audio_open`. The supervisor holds
+no lock, so it succeeds, but its open of L resets the codec and its close powers it down
+under the supervisor. The library fits `self`.
+
+### In the emulator
+
+In a disposable V2.73 guest (shims preloaded, guest off), `mq_player
+--prepare-third-party-audio` and `mq_player --app /bin/true managed n n` both stopped at
+step 1: `openat("/dev/snd/controlC0", O_RDWR)` returned `ENOENT`, *cannot open x2000
+mixer*, status 1, no `fork`. The emulator has no ALSA control device.
+
+### Not established
+
+- The codec registers' meaning beyond the datasheet names, mode values other than 0
+  and 3, and why stock probes the PCM.
+- A managed app playing at another rate: the DAC stays at code 2 (48 kHz) while the PCM
+  could run at another rate. FiiO's guide accepts only 48 kHz.
+- The ALSA lookup of `LO3_MUX` by name on this kernel.
+- Anything on a player.
+
 ## In the emulator — 2026-12-19
 
 A disposable V2.73 stock-init guest at commit `17834fc` (disc-doom's `guest.py`, its static
@@ -284,4 +500,5 @@ non-executable stack, which the player's kernel can kill
 - How a running app, the long-press exit and `third_party_return` behave on a real player
   is untested. So are the interaction with Bluetooth/USB modes, and whether an app may
   restart the stock services itself.
-- `libdisc_hw` argument types and return conventions are unknown.
+- `libdisc_hw` argument types and return conventions are unknown, except for the audio
+  functions.
