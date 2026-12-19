@@ -20,6 +20,9 @@ photos show the same UI as this build:
 The post also says the new firmware "has not arrived yet". No SDK or source release was
 linked.
 
+FiiO published a guide and an example on 2026-12-19. Both agree with the inferences
+below; see [V2.73](../../../firmware/docs/reports/2.73.md#vendor-release-and-guide--2026-12-19).
+
 ## What it is
 
 V2.73 can install and run a native program from the microSD card. The program does not

@@ -51,6 +51,10 @@ print(s.recv(4096))
 
 ## Stock firmware has no developer/debug unlock
 
+V2.73 changes this: FiiO's guide enables ADB from About device (swipe left). See
+[V2.73](../../firmware/docs/reports/2.73.md#vendor-release-and-guide--2026-12-19). The
+rest of this section is V2.40/V2.57.
+
 - **"Settings → System → Debug Mode"** and SSH that enthusiasts mention are **diskOS** features,
   **not** stock. On stock V2.40, System Settings has only *Screen rotation / Reset all / About
   device*; Network Settings has only Wi-Fi connection. There is **no wireless-control toggle** and
