@@ -261,6 +261,16 @@ A safe power control must confine shutdown to the emulated player lifecycle. Tur
 already stopped guest back on requires host orchestration, not another input event.
 The earlier claim that event0 has no power event and necessarily needs an MCU stub was wrong.
 
+### Opening the device (2026-12-19)
+
+`event0` keeps every key of the power-on. A reader that opened it at its start replayed
+them all: after a restart of the pair, V2.73's `mq_player` read an earlier Play and
+crashed, and stock restarted it every 3 s. The rebuilt qemu now starts an opened
+`/dev/input/event*` at its end, as evdev does, while `/emu/qemu-devices` holds `1`
+([static programs](stock-init.md#static-programs-and-the-devices)). Keys sent before a
+reader opens the device are therefore lost to it, as on the player; keys held at
+power-on are pin levels ([above](#keys-held-at-power-on)), not events.
+
 ## Remaining fidelity limits
 
 Physical-driver timing, the complete track-navigation matrix, stock standby/shutdown

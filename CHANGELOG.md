@@ -24,6 +24,10 @@ Development since [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/release
   profile capabilities and listed in the [V2.73 report](firmware/docs/reports/2.73.md).
   Notable ones: PEQ Local Apply is applied as intended, a cancelled rescan keeps the
   previous index, CUE entries keep their own IDs, and empty-album Play all is ignored.
+- A restarted guest program no longer replays the keys and touches already sent in
+  the same power-on: an opened input device starts at its end, as on the player.
+  V2.73's player crashed on a replayed Play, so stock restarted it in a loop
+  ([keys](emulator/docs/keys.md#opening-the-device-2026-12-19)).
 - Controller: whole-genre and whole-artist Play all are separate contract features.
   Firmware 273 does not have them, so these selectors are refused before sending.
   Non-200 stock HTTP errors now show stock's short `{"error":…}` body.

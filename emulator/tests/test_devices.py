@@ -49,6 +49,9 @@ class StaticDeviceTests(unittest.TestCase):
         cls.probe = cls.base / 'devprobe'
         subprocess.run(['mipsel-linux-gnu-gcc', '-static', '-O1', '-Wl,-z,execstack', '-o', str(cls.probe),
                         str(GUEST / 'devprobe.c')], check=True)
+        cls.events = cls.base / 'evprobe'
+        subprocess.run(['mipsel-linux-gnu-gcc', '-static', '-O1', '-Wl,-z,execstack', '-o', str(cls.events),
+                        str(GUEST / 'evprobe.c')], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -101,6 +104,26 @@ class StaticDeviceTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout.split('\n', 1)[1]),
                          (2, 'vinfo: Inappropriate ioctl for device\n'))
+
+    def read_after_open(self, root, path='/dev/input/event0'):
+        """Bytes a reader opened now takes: two earlier events in the file, one appended after."""
+        (root / path.lstrip('/')).parent.mkdir(parents=True, exist_ok=True)
+        (root / path.lstrip('/')).write_bytes(bytes(32))
+        result = subprocess.run(['qemu-mipsel-static', '-L', str(root), str(self.events), path],
+                                capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        return result.stdout
+
+    def test_an_opened_input_device_starts_at_its_end(self):
+        """evdev hands an opener only later events: a restarted reader replays no earlier key."""
+        self.assertEqual(self.read_after_open(self.sysroot('1')), 'read: 16\n')
+        self.assertEqual(self.read_after_open(self.sysroot('1'), '/dev/input/event1'), 'read: 16\n')
+
+    def test_other_files_and_marker_off_read_from_the_start(self):
+        for marker in ('0', None):
+            with self.subTest(marker=marker):
+                self.assertEqual(self.read_after_open(self.sysroot(marker)), 'read: 48\n')
+        self.assertEqual(self.read_after_open(self.sysroot('1'), '/tmp/event0'), 'read: 48\n')
 
 
 if __name__ == '__main__':
