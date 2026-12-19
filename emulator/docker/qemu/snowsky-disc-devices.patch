@@ -3,7 +3,7 @@ Snowsky Disc emulation: device ioctls for static programs, SO_ERROR, process vie
 
 Against Debian's qemu 7.2+dfsg-7+deb12u18 (the pinned qemu-user-static), after
 its own patch series; built by emulator/docker/Dockerfile into
-/usr/local/bin/qemu-mipsel-static. Three changes to linux-user/syscall.c:
+/usr/local/bin/qemu-mipsel-static. Four changes to linux-user/syscall.c:
 
 * do_ioctl: while the guest's /emu/qemu-devices marker holds "1", ioctls on the
   REGULAR FILES /dev/fb0 and /dev/input/event* are answered with the emulated
@@ -14,6 +14,12 @@ its own patch series; built by emulator/docker/Dockerfile into
   statically linked program (a boot-layer package) only reaches the kernel, which
   says ENOTTY for a regular file. Character devices and other files are untouched.
   Paths go through qemu's path(), so -L <sysroot> applies (emulator/tests/test_devices.py).
+
+* do_openat: while /emu/qemu-devices holds "1", an opened /dev/input/event* starts at
+  its end, as evdev hands an opener only the events that follow. The emulator appends
+  to these files; read from the start, a restarted reader replayed every key of the
+  power-on (V2.73's mq_player crashes on a replayed Play). Every guest program, static
+  or dynamic, opens through here.
 
 * do_getsockopt: SO_ERROR is translated to the guest's errno numbering like the
   syscall errnos are (MIPS ECONNREFUSED is 146, not the host's 111).
@@ -539,7 +545,7 @@ See emulator/docs/stock-init.md (static programs) and emulator/docs/limits.md.
      ie = ioctl_entries;
      for(;;) {
          if (ie->target_cmd == 0) {
-@@ -8334,6 +8823,24 @@
+@@ -8334,6 +8823,38 @@
          return fd;
      }
  
@@ -561,10 +567,24 @@ See emulator/docs/stock-init.md (static programs) and emulator/docs/limits.md.
 +        }
 +    }
 +
++    /* An input device hands an opener only what follows its open(). The emulated one is a
++       file the emulator appends to, so a new reader starts at its end: from the start, a
++       restarted program replayed every key of this power-on. The name test is a string
++       search; the node test (fstat, readlink, the marker) runs only for such a name. */
++    if (strstr(pathname, "event")) {
++        char node[16];
++        int fd = safe_openat(dirfd, path(pathname), flags, mode);
++
++        if (fd >= 0 && disc_node(fd, node, sizeof node) == DISC_NODE_INPUT) {
++            lseek(fd, 0, SEEK_END);
++        }
++        return fd;
++    }
++
      return safe_openat(dirfd, path(pathname), flags, mode);
  }
  
-@@ -9988,6 +10492,8 @@
+@@ -9988,6 +10506,8 @@
                      /* We cannot NUL terminate the string. */
                      memcpy(p2, real, ret);
                  }
@@ -573,7 +593,7 @@ See emulator/docs/stock-init.md (static programs) and emulator/docs/limits.md.
              } else {
                  ret = get_errno(readlink(path(p), p2, arg3));
              }
-@@ -10020,6 +10526,8 @@
+@@ -10020,6 +10540,8 @@
                      /* We cannot NUL terminate the string. */
                      memcpy(p2, real, ret);
                  }
