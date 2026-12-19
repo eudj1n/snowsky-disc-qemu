@@ -34,11 +34,20 @@ printf '\377' > "$ROOTFS/emu/dac-right"
 # V2.57's native idle-power gate consumes ADC1 + AW35615 sink-role detection,
 # not the battery status string. fbshim implements only this reviewed power ABI.
 printf '0' > "$ROOTFS/emu/usb-power-supported"
+printf '0' > "$ROOTFS/emu/charger-control"
+rm -f "$ROOTFS/emu/charging"
 if firmware_supports usb_power; then
   for d in jz_adc_aux_0 jz_adc_aux_1 jz_adc_aux_2 jz_adc_aux_3 aw35615 sgm41513; do
     : > "$ROOTFS/dev/$d"
   done
   printf '1' > "$ROOTFS/emu/usb-power-supported"
+  # V2.73 charger control: SGM41513 charging off/on and the ADC disable, which its app
+  # supervisor needs for power_manage y. emu/charging keeps the last request ('0' off,
+  # '1' on; empty: none since power-on). Other profiles keep these ioctls failing.
+  if firmware_supports charger_control; then
+    printf '1' > "$ROOTFS/emu/charger-control"
+    : > "$ROOTFS/emu/charging"
+  fi
 fi
 # V2.73's kernel returns a vsync timestamp from FBIO_WAITFORVSYNC; its mq_ui needs it for
 # double buffering. Older profiles keep the plain zero-result ioctl.
