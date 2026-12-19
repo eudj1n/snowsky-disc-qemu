@@ -128,6 +128,38 @@ and a bit-exact PCM/source comparison. One concurrent V2.40 run timed out waitin
 for WS pause before reaching the CPU check; a separate rerun passed without code
 or timeout changes. The cause of that intermittent WS timeout is not established.
 
+### Non-blocking readers (2026-12-19)
+
+V2.73's third-party app supervisor opens the key device with
+`O_RDONLY|O_NONBLOCK|O_CLOEXEC`, polls it with a 100 ms timeout and reads up to 16
+events. To it a read that returns 0 means the device is gone: it printed "power key
+listener failed" and ended the app within a second
+([third-party apps](../../research/docs/reports/third-party-apps.md#supervisor-power-path-and-power-key--static-2026-12-19)).
+
+`fbshim` now answers a non-blocking read at the end of any `/dev/input/event*` with
+-1 and `EAGAIN`, as evdev does. A blocking read still returns 0. `poll()` on a regular
+file returns at once, so such a reader would retry without a pause. A non-blocking
+read of an empty `event0` therefore waits the same 5 ms as a blocking one. Touch
+(`event1`) gets no added wait.
+
+Readers, checked statically in the pinned builds:
+- stock's key thread opens `event0` blocking (`O_RDWR`) in V2.40, V2.57 and V2.73, so
+  it is unchanged;
+- `mq_ui` opens the touch device with `O_RDWR|O_NOCTTY|O_NONBLOCK` (then `F_SETFL`
+  `O_NONBLOCK|O_ASYNC`) in all three. Its read callback stops at any result of 0 or
+  below, so it now gets -1 where it got 0, with no wait added.
+
+Measured on a V2.73 stock-init guest (`top -H` over 8 s, `strace -c`):
+
+| Process | CPU | Reads |
+| --- | --- | --- |
+| Supervisor, app running | 0.4 % | ~160 empty key reads/s, each after the 5 ms wait |
+| Stock key thread, after the app | 0.4 % | ~170/s, plus one `fcntl` each |
+| `mq_ui`, after the app | 0.6 % | ~44 touch reads/s, plus one `fcntl` each |
+
+A static program reads the files through qemu, not `fbshim`. It still gets 0 at their
+end; the rebuilt qemu is unchanged.
+
 ### Functional checks
 
 Verified live: volume single and repeated hold events; play state **3 → 1 → 2**;

@@ -150,6 +150,43 @@ display. Unplugging must restore idle counting. A short native flag check also
 runs in ordinary `full` integration's peripheral stage. Long acceptance status
 is recorded below; no hardware current/charging measurement is implied.
 
+### Charger control (V2.73)
+
+Added 2026-12-19 for V2.73's third-party app supervisor (`mq_player --app … y …`),
+which runs its own charging policy while the stock player is stopped
+([static path and run](../../research/docs/reports/third-party-apps.md#supervisor-power-path-and-power-key--static-2026-12-19)).
+It uses the sink-role, ADC enable and ADC1 stubs above, and three requests that
+`fbshim` used to pass to the kernel. The first, charging off before the app starts,
+failed with `ENOSYS`, and the supervisor exited without starting the app.
+
+The `charger_control` capability (V2.73 only) writes `emu/charger-control=1`, and
+`fbshim` then answers:
+
+| Request | Device | Meaning | Evidence |
+| --- | --- | --- | --- |
+| `20004928` | `/dev/sgm41513` | Charging off | Stock's error text `SGM41513_CHARGE_OFF`; sent at the supervisor's start ("switch USB-C to sink and disable OTG"), without USB input and at the charge limit |
+| `20004929` | `/dev/sgm41513` | Charging on | *Inferred* from the supervisor's flow: sent with USB input below the limit |
+| `20004116` | `/dev/jz_adc_aux_0`…`3` | End of an ADC session | Stock `adc_close` (error text "adc disable failed"), at the supervisor's exit; when it failed, the descriptor was left open |
+
+Each charging request returns 0, and its value is written to `emu/charging` (`0` off,
+`1` on). The file is empty from power-on until the first request. Nothing else
+follows from it: no charging current, battery response, temperature check, or change
+of the gauge's capacity or `status`. The capacity is whatever `battery set` says.
+`SGM41513_OTG_ON` (`2000492c`) and other requests still fail. Profiles without the capability
+(V2.57, V2.40) keep failing these requests as before.
+
+V2.73's stock player sends the same two requests from its charging loop (`0x521518`)
+and its USB-host switch (`0x521c3c`). Read statically, their success and failure paths
+rejoin, so stock no longer prints `Error fd_sgm41513 ioctl` and nothing else changes.
+The one success path that clears a flag (OTG off, `0x521d1c`) runs only after
+`SGM41513_OTG_ON` succeeded, which it still does not.
+
+Observed on a V2.73 stock-init guest with `CHARGE_PROTECT=1` (2026-12-19): the supervisor
+switched charging off at its start; with the cable byte at 1 it switched it on at 50 %,
+off at 85 %, on at 79 %, and off when the cable was removed. A firmware-free test
+(`emulator/tests/test_fbshim.py`) preloads the real shim into a probe that makes the
+supervisor's calls.
+
 ### USB storage mode is not modelled
 
 Entering stock's USB storage mode unmounts the card and configures a USB gadget
