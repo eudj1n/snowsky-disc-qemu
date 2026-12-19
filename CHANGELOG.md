@@ -28,6 +28,12 @@ Development since [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/release
   the same power-on: an opened input device starts at its end, as on the player.
   V2.73's player crashed on a replayed Play, so stock restarted it in a loop
   ([keys](emulator/docs/keys.md#opening-the-device-2026-12-19)).
+- V2.73 third-party apps run in a stock-init guest with `power_manage` and
+  `long_press_exit` on. The app supervisor's charger requests are accepted, and the
+  last one is kept in `emu/charging`. A non-blocking read at the end of an input device
+  now fails with `EAGAIN`, as on the player
+  ([third-party apps](research/docs/reports/third-party-apps.md#in-the-emulator--2026-12-19),
+  [charger control](emulator/docs/idle-power.md#charger-control-v273)).
 - Controller: whole-genre and whole-artist Play all are separate contract features.
   Firmware 273 does not have them, so these selectors are refused before sending.
   Non-200 stock HTTP errors now show stock's short `{"error":…}` body.
