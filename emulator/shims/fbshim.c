@@ -8,13 +8,17 @@
 #define __NR_nanosleep 4166
 #define __NR_getpid 4020
 #define __NR_clock_gettime 4263
+#define __NR_fcntl 4055
+#ifndef FBSHIM_ROOT  /* tests run the shim outside a chroot and prefix its files */
+#define FBSHIM_ROOT ""
+#endif
 static long sys3(long n,long a,long b,long c){
   register long v0 asm("$2")=n,a0 asm("$4")=a,a1 asm("$5")=b,a2 asm("$6")=c; register long a3 asm("$7");
   asm volatile("syscall":"+r"(v0),"=r"(a3):"r"(a0),"r"(a1),"r"(a2)
     :"memory","$8","$9","$10","$11","$12","$13","$14","$15","$24","$25","hi","lo");
   return a3?-v0:v0; }
 static void logmsg(const char*s){int i=0;while(s[i])i++;
-  long fd=sys3(__NR_open,(long)"/fbshim.log",0x109/*O_WRONLY|O_CREAT|O_APPEND (MIPS)*/,0644);
+  long fd=sys3(__NR_open,(long)(FBSHIM_ROOT "/fbshim.log"),0x109/*O_WRONLY|O_CREAT|O_APPEND (MIPS)*/,0644);
   if(fd>=0){sys3(__NR_write,fd,(long)s,i);sys3(__NR_close,fd,0,0);}}
 static void wr32(unsigned char*p,int off,unsigned int v){p[off]=v;p[off+1]=v>>8;p[off+2]=v>>16;p[off+3]=v>>24;}
 #define W 360
@@ -22,13 +26,20 @@ static void wr32(unsigned char*p,int off,unsigned int v){p[off]=v;p[off+1]=v>>8;
 #define VY 1080
 #define BPP 32
 static int eq(const char*a,const char*b){while(*a&&*a==*b){a++;b++;}return *a==*b;}
-static int device_is(int fd,const char*name){
-  char path[32]="/proc/self/fd/",digits[12],target[128];int n=0,i=14;
+/* The guest path an fd was opened by (FBSHIM_ROOT removed), in target; 0 if unknown. */
+static const char*fd_path(int fd,char*target){
+  char path[32]="/proc/self/fd/",digits[12];const char*root=FBSHIM_ROOT;int n=0,i=14;
   if(fd<0)return 0;
   do{digits[n++]='0'+fd%10;fd/=10;}while(fd);
   while(n)path[i++]=digits[--n];path[i]=0;
   long len=sys3(__NR_readlink,(long)path,(long)target,127);
-  if(len<0)return 0;target[len]=0;return eq(target,name);
+  if(len<0)return 0;target[len]=0;
+  for(i=0;root[i];i++)if(target[i]!=root[i])return 0;
+  return target+i;
+}
+static int device_is(int fd,const char*name){
+  char target[128];const char*path=fd_path(fd,target);
+  return path&&eq(path,name);
 }
 static int marker_is_one(const char*path){
   char value=0;long f=sys3(__NR_open,(long)path,0,0);
@@ -38,7 +49,7 @@ static int marker_is_one(const char*path){
 /* Optional jack model (JACK=..., emulator/docs/audio.md): '3' 3.5 mm plugged,
    '4' 4.4 mm balanced plugged, 'n' nothing. No marker = the model is off. */
 static int jack_state(void){
-  char value=0;long f=sys3(__NR_open,(long)"/emu/jack",0,0);
+  char value=0;long f=sys3(__NR_open,(long)(FBSHIM_ROOT "/emu/jack"),0,0);
   if(f>=0){sys3(__NR_read,f,(long)&value,1);sys3(__NR_close,f,0,0);}
   return value=='3'||value=='4'||value=='n'?value:0;
 }
@@ -46,10 +57,23 @@ static int adc_device(int fd){
   return device_is(fd,"/dev/jz_adc_aux_0")||device_is(fd,"/dev/jz_adc_aux_1")||
          device_is(fd,"/dev/jz_adc_aux_2")||device_is(fd,"/dev/jz_adc_aux_3");
 }
-/* Real evdev blocks while idle; our append-only event0 file returns EOF instead.
-   echo_loop_key retries immediately, burning one CPU core. Pace only empty key
-   reads, never queued events, touch reads, audio or unrelated files. __read is
-   the guest libc's exported alias: keep errno/cancellation semantics intact. */
+/* 1 for /dev/input/event0 (the keys), 2 for another /dev/input/event*, else 0. */
+static int input_node(int fd){
+  char target[128];const char*path=fd_path(fd,target),prefix[]="/dev/input/event";int i=0;
+  if(!path)return 0;
+  for(;prefix[i];i++)if(path[i]!=prefix[i])return 0;
+  if(path[i]<'0'||path[i]>'9')return 0;
+  return path[i]=='0'&&!path[i+1]?1:2;
+}
+/* Our /dev/input/event* are append-only regular files: at their end a read returns 0
+   where evdev blocks, or fails with EAGAIN under O_NONBLOCK, and poll() always finds
+   them readable. A blocking read keeps the 0; stock's echo_loop_key retries it at once
+   and burned a CPU core, so an empty read of event0 first waits 5 ms. An O_NONBLOCK
+   read gets -1/EAGAIN as from evdev: V2.73's app supervisor takes a 0 for a dead key
+   device (mq_ui's touch callback stops on either). On event0 it also waits 5 ms first,
+   in place of the supervisor's 100 ms poll() that a regular file never lets wait.
+   Queued events, touch, audio and other files get no added wait. __read is the guest
+   libc's exported alias: keep errno/cancellation semantics intact. */
 extern long __read(int,void*,unsigned long);
 extern int *__errno_location(void);
 long read(int fd,void*data,unsigned long count){
@@ -58,10 +82,10 @@ long read(int fd,void*data,unsigned long count){
      Enable all ADC descriptors so stock initialization reaches channel 1;
      other sensors remain explicitly unavailable, never EOF/uninitialized data. */
   if(data&&((count==1&&device_is(fd,"/dev/aw35615"))||
-            (count==4&&adc_device(fd)))&&marker_is_one("/emu/usb-power-supported")){
+            (count==4&&adc_device(fd)))&&marker_is_one(FBSHIM_ROOT "/emu/usb-power-supported")){
     if(count==1){*(unsigned char*)data=1;return 1;} /* sink role, even unplugged */
     if(device_is(fd,"/dev/jz_adc_aux_1")){
-      wr32(data,0,marker_is_one("/emu/usb-connected")?600:0);
+      wr32(data,0,marker_is_one(FBSHIM_ROOT "/emu/usb-connected")?600:0);
       return 4; /* >500 connected, <100 disconnected; not calibrated millivolts */
     }
     int jack=jack_state();
@@ -75,9 +99,15 @@ long read(int fd,void*data,unsigned long count){
     return -1;
   }
   long result=__read(fd,data,count);
-  if(result==0&&count&&device_is(fd,"/dev/input/event0")){
+  int input=result==0&&count?input_node(fd):0;
+  if(input==1){
     long delay[2]={0,5000000}; /* at most one 5 ms polling interval for a new key */
     sys3(__NR_nanosleep,(long)delay,0,0);
+  }
+  long flags=input?sys3(__NR_fcntl,fd,3/*F_GETFL*/,0):0;
+  if(flags>0&&(flags&0x80/*O_NONBLOCK (MIPS)*/)){
+    *__errno_location()=11; /* EAGAIN (MIPS) */
+    return -1;
   }
   return result;
 }
@@ -104,7 +134,7 @@ long readlink(const char*path,char*buf,unsigned long size){
   if(n<0){*__errno_location()=-n;return -1;}
   if(n<19||!path||!proc_exe(path,cmdline))return n;
   for(i=0;i<19;i++)if(buf[n-19+i]!=qemu[i])return n;
-  if(!marker_is_one("/emu/proc-exe"))return n;
+  if(!marker_is_one(FBSHIM_ROOT "/emu/proc-exe"))return n;
   long f=sys3(__NR_open,(long)cmdline,0,0);
   if(f<0)return n;
   long length=sys3(__NR_read,f,(long)args,sizeof args-1);
@@ -134,7 +164,7 @@ static int fb_live=-1;
 int reboot(int command){
   (void)command;
   const char request='1';
-  long fd=sys3(__NR_open,(long)"/emu/power-request",1,0);
+  long fd=sys3(__NR_open,(long)(FBSHIM_ROOT "/emu/power-request"),1,0);
   if(fd>=0){sys3(__NR_write,fd,(long)&request,1);sys3(__NR_close,fd,0,0);}
   logmsg("[fbshim] reboot blocked; guest shutdown requested\n");
   return 0;
@@ -152,7 +182,7 @@ static void flushed_by_me(void){
   char text[11];int i=9;long v=sys3(__NR_getpid,0,0,0);
   for(int k=0;k<10;k++)text[k]=' ';text[10]='\n';
   do{text[i--]='0'+v%10;v/=10;}while(v&&i>=0);
-  long fd=sys3(__NR_open,(long)"/emu/fb-flush",1/*O_WRONLY*/,0);
+  long fd=sys3(__NR_open,(long)(FBSHIM_ROOT "/emu/fb-flush"),1/*O_WRONLY*/,0);
   if(fd>=0){sys3(__NR_write,fd,(long)text,11);sys3(__NR_close,fd,0,0);}
 }
 void *memcpy(void*dest,const void*src,unsigned long len){
@@ -162,7 +192,7 @@ void *memcpy(void*dest,const void*src,unsigned long len){
     int index=(address-fb_base)/(W*H*4);
     if(index<2&&index!=fb_live){
       unsigned char value=index;
-      long fd=sys3(__NR_open,(long)"/emu/fb-live",1,0);
+      long fd=sys3(__NR_open,(long)(FBSHIM_ROOT "/emu/fb-live"),1,0);
       if(fd>=0){sys3(__NR_write,fd,(long)&value,1);sys3(__NR_close,fd,0,0);fb_live=index;}
       flushed_by_me();
     }
@@ -180,7 +210,20 @@ int ioctl(int fd,unsigned long req,void*arg){
   if(((req==0x2000410b&&adc_device(fd))||
       (req==0x20004e26&&device_is(fd,"/dev/aw35615"))||
       (req==0x20004d27&&device_is(fd,"/dev/sgm41513")))&&
-      marker_is_one("/emu/usb-power-supported"))return 0;
+      marker_is_one(FBSHIM_ROOT "/emu/usb-power-supported"))return 0;
+  /* V2.73 charger control (charger_control capability; V2.73's app supervisor needs it
+     for power_manage y, emulator/docs/idle-power.md). SGM41513 0x28 charging off
+     (stock names it SGM41513_CHARGE_OFF), 0x29 charging on; jz_adc 0x16 ends an ADC
+     session that 0x0b began. The last charging request is kept in emu/charging. */
+  if((((req==0x20004928||req==0x20004929)&&device_is(fd,"/dev/sgm41513"))||
+      (req==0x20004116&&adc_device(fd)))&&marker_is_one(FBSHIM_ROOT "/emu/charger-control")){
+    if(req!=0x20004116){
+      const char state=req==0x20004929?'1':'0';
+      long f=sys3(__NR_open,(long)(FBSHIM_ROOT "/emu/charging"),1/*O_WRONLY: in place*/,0);
+      if(f>=0){sys3(__NR_write,f,(long)&state,1);sys3(__NR_close,f,0,0);}
+    }
+    return 0;
+  }
   /* Unknown requests, including OTG source-role switching, still fail normally. */
   /* Only the two real volume GPIOs: active-low state maintained by the viewer.
      Unknown pins and requests retain their real failure semantics. */
@@ -190,7 +233,7 @@ int ioctl(int fd,unsigned long req,void*arg){
     int idx=eq(arg,"pb13")?0:eq(arg,"pb14")?1:-1;
     if(idx>=0){
       char levels[2]={'1','1'};
-      long f=sys3(__NR_open,(long)"/emu/volume-buttons",0,0);
+      long f=sys3(__NR_open,(long)(FBSHIM_ROOT "/emu/volume-buttons"),0,0);
       if(f>=0){sys3(__NR_read,f,(long)levels,2);sys3(__NR_close,f,0,0);}
       return levels[idx]=='0'?0:1;
     }
@@ -202,7 +245,7 @@ int ioctl(int fd,unsigned long req,void*arg){
   if((req==0x80014d2d||req==0x80014d2f)&&arg&&
      (device_is(fd,"/dev/cs43131")||device_is(fd,"/dev/cs43131b")||
       device_is(fd,"/dev/cs43131c")||device_is(fd,"/dev/cs43131d"))){
-    const char*path=req==0x80014d2d?"/emu/dac-left":"/emu/dac-right";
+    const char*path=req==0x80014d2d?FBSHIM_ROOT "/emu/dac-left":FBSHIM_ROOT "/emu/dac-right";
     long f=sys3(__NR_open,(long)path,1,0);
     if(f>=0){sys3(__NR_write,f,(long)arg,1);sys3(__NR_close,f,0,0);}
     return 0;
@@ -223,14 +266,14 @@ int ioctl(int fd,unsigned long req,void*arg){
      nanoseconds that mq_ui requires to be later than its own clock reading, else its
      page flip "fails" (EIO after 64 tries) and it drops double buffering. Only for
      profiles with the reviewed vsync_timestamp capability; older builds pass a u32. */
-  if(req==0x80044620&&arg&&device_is(fd,"/dev/fb0")&&marker_is_one("/emu/vsync-timestamp")){
+  if(req==0x80044620&&arg&&device_is(fd,"/dev/fb0")&&marker_is_one(FBSHIM_ROOT "/emu/vsync-timestamp")){
     long now[2];
     if(sys3(__NR_clock_gettime,1/*CLOCK_MONOTONIC*/,(long)now,0)<0)return 0;
     unsigned long long ns=(unsigned long long)(unsigned long)now[0]*1000000000ULL+(unsigned long)now[1]+1;
     unsigned char*p=arg; wr32(p,0,(unsigned int)ns); wr32(p,4,(unsigned int)(ns>>32)); return 0; }
   if(req==0x4606&&arg){ /* FBIOPAN_DISPLAY: записать yoffset в /fbpan */
     unsigned char*p=arg; unsigned char yo[4]={p[20],p[21],p[22],p[23]};
-    long fd=sys3(__NR_open,(long)"/fbpan",0x241/*O_WRONLY|O_CREAT|O_TRUNC (MIPS)*/,0644);
+    long fd=sys3(__NR_open,(long)(FBSHIM_ROOT "/fbpan"),0x241/*O_WRONLY|O_CREAT|O_TRUNC (MIPS)*/,0644);
     if(fd>=0){sys3(__NR_write,fd,(long)yo,4);sys3(__NR_close,fd,0,0);} return 0; }
   if((req&0xff00)==0x4600){ return 0; } /* прочие fb ioctl */
   return sys3(__NR_ioctl,fd,req,(long)arg);

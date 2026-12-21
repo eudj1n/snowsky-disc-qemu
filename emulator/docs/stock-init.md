@@ -201,13 +201,19 @@ back by `FBIOGET_VSCREENINFO`,
 emulator sends; the key codes of `keys.md`), `EVIOCGABS` (0..359 for the panel's
 position axes, `EINVAL` on the key device, as the kernel answers), `EVIOCGKEY`
 and the other state reads (nothing held), `EVIOCGRAB` and the setters accepted.
-Events are read from the files as before (`inject.py`, `keys.py` append them).
-Character devices, other files and dynamically linked programs are untouched;
-the shim still answers first for them.
+Events are read from the files as before (`inject.py`, `keys.py` append them), but
+an opened `/dev/input/event*` starts at its end: evdev hands an opener only the
+events that follow its `open()`. From the start, a restarted reader replayed every
+key of the power-on, and V2.73's `mq_player` crashes on a replayed Play
+([V2.73 report](../../firmware/docs/reports/2.73.md#a-replayed-play-key-crashes-the-player--2026-12-19)).
+Every guest program opens through qemu, so this applies to dynamically linked
+programs too. A power-on still empties the files. Character devices and other
+files are untouched; for the `ioctl`s of dynamically linked programs the shim
+still answers first.
 
 - `QEMU_DEVICES=1` (default, `emulator/.env`) writes the marker at setup and
-  every power-on; `QEMU_DEVICES=0` leaves the kernel's `ENOTTY` (the previous
-  behaviour). `QEMU=/usr/bin/qemu-mipsel-static` selects Debian's unpatched
+  every power-on; `QEMU_DEVICES=0` leaves the kernel's `ENOTTY` and input files
+  read from their start (the previous behaviour). `QEMU=/usr/bin/qemu-mipsel-static` selects Debian's unpatched
   interpreter altogether.
 - The binfmt entry follows the chosen interpreter. The kernel keeps the **file**
   it opened at registration, whatever happens to the path later, and the entry is

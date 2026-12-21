@@ -4,7 +4,8 @@ The emulator runs the player's user-space programs on the Docker VM's kernel.
 Everything below is decided by the player's own kernel or hardware, so it is
 checked only on a player (or in a future full-system emulation). For each item:
 what is missing, what stands in for it here, and what catches the difference.
-Current on 2026-10-02 for V2.57 and the pinned qemu 7.2.22.
+Current on 2026-10-02 for V2.57 and the pinned qemu 7.2.22; the input-device and
+charger rows on 2026-12-19 for V2.73.
 
 | Outside qemu-user | Why | What covers it here |
 | --- | --- | --- |
@@ -18,6 +19,8 @@ Current on 2026-10-02 for V2.57 and the pinned qemu 7.2.22.
 | **Guest wall clock** | Time calls reach the shared kernel; `CLOCK_REALTIME` cannot be offset per guest (uptime and the monotonic clocks can, and are, in a stock-init guest). | [Not adjustable](environment.md#guest-clock-not-adjustable); test wrong time in the program under test or on a player. |
 | **Radio: Wi-Fi association, Bluetooth, RSSI** | No driver. | An emulated `wlan0` link with controllable state and address, isolation and bandwidth limits ([network](network.md#emulated-links-isolation-and-shaping)). |
 | **mDNS from the guest, LAN reachability** | The stock `avahi-daemon` aborts under qemu 7.2 (truncated control messages); a container is not on the host LAN. | A host-side stand-in, opt-in ([network](network.md#mdns-and-the-host-lan)). |
+| **Input devices: evdev blocking and `poll`** | `/dev/input/event*` are regular files the emulator appends to: `poll()` always finds them readable, and a read at their end never blocks. | qemu starts an opened node at its end. For a dynamic program `fbshim` answers a non-blocking read at the end with `EAGAIN` and waits 5 ms on an empty key read ([keys](keys.md#non-blocking-readers-2026-12-19)); a static program gets 0. Wake-up latency and `poll` timeouts only on a player. |
+| **Charger and fuel gauge** | No charger IC or gauge. | V2.73's charging requests are accepted and the last one is recorded ([charger control](idle-power.md#charger-control-v273)); capacity, voltage and temperature are fixtures ([environment](environment.md#battery)). Charging current and the battery's response only on a player. |
 | **MCU and analog output** | No SPI/ADC hardware. Stock never talks to the MCU ([report](../../research/docs/reports/reset-all.md)). | PCM capture before the DAC; DAC attenuation mirrored for the viewer; an opt-in [jack model](audio.md#analog-output-jack-model) feeds stock's own detection. The player's "playing with no output, no file open" state was not reproduced. |
 
 ## FPU guard

@@ -199,6 +199,7 @@
   },
   "capabilities": [
     "usb_power",
+    "charger_control",
     "display_fixture",
     "image_route",
     "theme_styles",
