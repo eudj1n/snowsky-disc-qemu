@@ -5,7 +5,9 @@ Date: 2026-12-17. Source: the stock V2.73 image (`mq_ui` `4565f76f…`, `mq_play
 here has been executed, in the emulator or on a player.** Everything is *inferred* from code
 and strings; addresses are for these exact builds. No public FiiO documentation was known
 at the time of analysis. Since 2026-12-19 the supervisor has run in the emulator
-([below](#in-the-emulator--2026-12-19)); the rest of this section is still static.
+([below](#in-the-emulator--2026-12-19)), and an app hosting stock's player has run in the
+emulator and on a player ([below](#running-stock-mq_player-from-an-app--emulator-and-player-2026-12-19));
+the rest of this section is still static.
 
 ## Vendor announcement
 
@@ -137,6 +139,8 @@ library is the vendor's intended interface, so it is preferable to copying raw i
   (a crash returns to stock; the watchdog is fed while the app runs).
 - **On-device services.** An app can run its own daemons. However, the handover kills
   `wpa_supplicant`/`udhcpc`, so an app that needs Wi-Fi must bring the network up itself.
+  On a player, stock did not restart them after the return either (2026-12-19,
+  [below](#running-stock-mq_player-from-an-app--emulator-and-player-2026-12-19)).
   The stock FiiO Link/HTTP endpoints are gone while it runs.
 - **Emulator.** Direct boot has no `fiio_init.sh` loop, so a launch request is ignored.
   The opt-in stock-init boot runs the real script and now runs apps with
@@ -479,8 +483,95 @@ snowsky-disc-boot), read from the same builds:
   `rm -rf` after a failed unmount would have emptied the card the app runs from; V2.73's
   routine uses `rmdir`.
 
-None of this has run. A stock-init scenario with a minimal soft-float app that starts the
-player would settle it.
+None of this had run on 2026-12-18. The [next section](#running-stock-mq_player-from-an-app--emulator-and-player-2026-12-19)
+records the runs.
+
+## Running stock `mq_player` from an app — emulator and player, 2026-12-19
+
+A throwaway test app did what a boot-layer `ui` package does: it created and drained
+`/ui`, started plain `mq_player` (no arguments, in the app's process group) and sent FiiO
+Link frames on `/player`. The app was a shell script and a static soft-float helper of our
+own. Its `app.json` was `self`, `power_manage` `n`, `long_press_exit` `y`. Media were
+generated tones.
+
+- **Emulator:** a disposable V2.73 stock-init guest at `18a3473`, launched through
+  `/run/fiio-apps/launch`.
+- **Player:** the owner's V2.73 player, which also runs snowsky-disc-boot (its card guard
+  comes first in the app's `PATH`). It was reached over ADB
+  ([factory test page](../../../firmware/docs/reports/2.73.md#factory-test-page-and-adb--static-and-player-2026-12-19)),
+  and the owner ran every step. The tones were at −30 dBFS.
+
+| Check | Emulator | Player |
+| --- | --- | --- |
+| The player starts and answers on `/ui` | `0105` → `a102`; a folder `0101` plays | Same |
+| Output rate (`hw_params`; the emulator's capture) | 44.1 kHz/16-bit at 44100 and 192 kHz/24-bit at 192000, both bit-exact | 44.1 kHz at 44100, 96 kHz at 96000, **192 kHz at 96000** |
+| Keys while the app runs | The player ignored them | The player handled them as stock does: `a714` volume 44, then 43; Play paused |
+| The app's own `event0` reader | Saw the keys | Saw Volume, Play and `0x108`: nothing grabs the device |
+| Power hold | Supervisor exit, status 0, stock back | Same; `mq_ui` back after 3 s, `mq_player` after 8 s |
+| FiiO Link/HTTP during the session | `0.0.0.0:12100` and `12103` | Not listening |
+| Wi-Fi | Wired `eth1`, not affected | See below |
+| Watchdog | — | The app's player printed "WATCHDOG: start failed: Operation not permitted!"; `fiio_init.sh` kept feeding, no reset in 3 min |
+| Card | Mounted throughout, a marker file intact, no `rm` or `umount` through `PATH` | Same, with the boot layer's guard in front |
+| ADB | — | `adbd` and its `UDC` unchanged through the launch and the return |
+
+Bit-exact means that the 16-bit and 24-bit samples arrived shifted into S32_LE at volume
+120. The first 0.3 s of each track is irregular in the capture, with or without an app,
+which is an emulator timing effect.
+
+**Wi-Fi on the player.** The handover's `killall` ended `wpa_supplicant` and `udhcpc`, and
+`wlan0` kept its address. Neither the app's player during 3 minutes nor stock after the
+return started them again. `12100`/`12103` stayed closed under stock too, while
+snowsky-disc-server's `7870`/`7871` stayed open. Turning Wi-Fi off and on in Settings
+restored both daemons and both ports. This follows from any app launch, not only from
+this test.
+
+Other observations:
+- Under the plain stock UI, with no app, the player also plays the 192 kHz tone at 96000
+  Hz, with headphones in or out. The ceiling is stock's own, not the app's.
+- `/ui` also carries the player's replies to a TCP client (`a599`, emulator). A UI must
+  ignore them.
+- On the player, the `/ui` message `a620` carries the device serial, NB and Wi-Fi MAC. An
+  app that logs `/ui` must drop it.
+- *Inferred:* the app's player started the Bluetooth firmware loader. Its "Done setting
+  line discpline" follows the handover's `killall` in the app log.
+
+**Detached daemon.** The test app also forked a daemon (double `fork`, `setsid`,
+`chdir("/")`) that probed FiiO Link on `127.0.0.1:12100` every 5 s. It had `ppid` 1 and
+no `PDEATHSIG`, and outlived both the app's exit and stock's restart, in the emulator
+and on the player. In the emulator it got answers during the session and after the return,
+with one refusal in between (~5 s). On the player it got answers only once Wi-Fi was back
+on. So a service such as snowsky-disc-server can run beside stock without the boot layer,
+started by an app that exits. It does not start at boot, and the launch stops stock's
+playback and Wi-Fi.
+
+**Own output above 96 kHz (player).** A second test app prepared the output itself, with
+the [audio preparation](#audio-preparation--static-2026-12-19) sequence in our own code
+and rate codes 2, 4, 6 and 8. It then played 3 s of 1 kHz at −18 dBFS through `hw:0,3` at
+the same rate:
+
+| Rate | `HW_PARAMS` | 3 s of frames took |
+| --- | --- | --- |
+| 48000 | 48000, period 1920 | 2.940 s |
+| 96000 | 96000, period 3840 | 2.948 s |
+| 192000 | 192000, period 7680 | 2.961 s |
+| 384000 | 384000, period 15360 | 3.535 s, continuous underruns |
+
+Each rate starts with half a buffer queued, hence slightly under 3 s. The owner heard the
+first three at the same pitch. At 384 kHz the generator itself (a soft-float `sin` per
+frame) could not keep up, so that rate is not settled. `tinypcminfo -D 0 -d 3` reports
+8000–768000 Hz. The 96 kHz ceiling is therefore stock's choice, not the PCM's.
+
+**Differences from the emulator.** These need a fix or an entry in
+[limits](../../../emulator/docs/limits.md):
+- the app's player listens on `12100`/`12103` without Wi-Fi;
+- it ignores keys; the emulator's key patch in its V2.73 `mq_player` is a candidate cause,
+  not checked;
+- stock plays 192 kHz at 192000, not 96000.
+
+**Consequence.** A music app can host stock's player from an app, and this path was chosen
+for the project's music app on 2026-12-19. Its quality is stock's: native rates up to
+96 kHz, with higher rates resampled to 96 kHz. The app has to bring Wi-Fi up itself.
+Output above 96 kHz would need an output path of its own.
 
 ## Unofficial SDK
 
@@ -497,8 +588,10 @@ non-executable stack, which the player's kernel can kill
 
 - An installed app runs as root with write access to `/usr/data` (settings, databases,
   logs), so it can change persistent state. Installation is the only trust boundary.
-- How a running app, the long-press exit and `third_party_return` behave on a real player
-  is untested. So are the interaction with Bluetooth/USB modes, and whether an app may
-  restart the stock services itself.
+- On a player, an app that hosts stock's player, its long-press exit and
+  `third_party_return` worked on 2026-12-19. The return leaves Wi-Fi down
+  ([above](#running-stock-mq_player-from-an-app--emulator-and-player-2026-12-19)). The
+  interaction with Bluetooth and USB modes is untested, and so is an app restarting the
+  stock services itself.
 - `libdisc_hw` argument types and return conventions are unknown, except for the audio
   functions.
