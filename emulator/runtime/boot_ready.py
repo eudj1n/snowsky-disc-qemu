@@ -2,6 +2,7 @@
 """Wait for the guest's input devices and the UI's first framebuffer flush, without TCP probes."""
 import os
 from pathlib import Path
+import sys
 import time
 
 from emulator.runtime.keys import Device
@@ -124,6 +125,24 @@ def ready(device, proc=Path('/proc')):
     return False
 
 
+def charging(device, proc=Path('/proc')):
+    """V2.73's charging screen is up: charge_anim, which S22chargeanim runs before the
+    player while /usr/data/power_off_mark exists, flushed the last frame. It draws only
+    once it found a charger; without one it returns within 1.5 s and the start goes on
+    (firmware/docs/reports/2.73.md#charging-screen--static-2026-12-22)."""
+    flushed = flusher(device)
+    if flushed is None:
+        return False
+    for pid in device.processes():
+        try:
+            if b'/usr/bin/charge_anim' in (proc / str(pid) / 'cmdline').read_bytes().split(b'\0') \
+                    and own_pid(pid, proc) == flushed:
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
 def wait_ready(device, timeout=60, clock=time.monotonic, sleep=time.sleep):
     deadline = clock() + timeout
     while not ready(device):
@@ -132,6 +151,23 @@ def wait_ready(device, timeout=60, clock=time.monotonic, sleep=time.sleep):
         sleep(.2)
 
 
+def wait_start(device, timeout=180, clock=time.monotonic, sleep=time.sleep):
+    """A stock-init start ends ready, or at V2.73's charging screen: 'ready' or 'charging'."""
+    deadline = clock() + timeout
+    while True:
+        if ready(device):
+            return 'ready'
+        if charging(device):
+            return 'charging'
+        if clock() >= deadline:
+            raise TimeoutError('Guest neither ready nor at its charging screen; inspect /work/console.log')
+        sleep(.2)
+
+
 if __name__ == '__main__':
-    wait_ready(Device(os.environ.get('ROOTFS', '/work/rootfs')))
-    print('Guest input devices open and first framebuffer flush received', flush=True)
+    device = Device(os.environ.get('ROOTFS', '/work/rootfs'))
+    if sys.argv[1:] == ['start']:
+        print(wait_start(device), flush=True)
+    else:
+        wait_ready(device)
+        print('Guest input devices open and first framebuffer flush received', flush=True)

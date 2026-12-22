@@ -13,10 +13,11 @@ import signal
 import subprocess
 import time
 
-from emulator.runtime import gpio, machine
+from emulator.runtime import battery, gpio, machine
+from emulator.runtime.framebuffer import Framebuffer, png, to_rgb, BUF
 from emulator.runtime.boot_ready import argv0, holders, own_pid, ready, watched
 from emulator.runtime.keys import Buttons, Device
-from tests.integration.profile import version as firmware_version, require_acceptance
+from tests.integration.profile import capability, version as firmware_version, require_acceptance
 
 ROOT = Path('/work/rootfs')
 WORK = Path('/work')
@@ -305,7 +306,8 @@ def check_power_cut(device):
 def check_guest_poweroff(device):
     """Stock idle power-off is `poweroff -f`: served without a viewer, and without rcK."""
     before = hooks()
-    assert guest('poweroff -f; echo requested').strip() == 'requested'   # the shared kernel never reboots
+    # The shared kernel never reboots; as on the player, `poweroff -f` does not return.
+    assert guest('(poweroff -f &); echo requested').strip() == 'requested'
     wait(lambda: machine.state(ROOT), lambda value: value['state'] == 'off', 'guest poweroff -f was not served', 30)
     assert machine.state(ROOT)['reason'] == 'guest poweroff -f'
     wait(lambda: machine.active(ROOT), lambda value: not value, 'supervisor did not exit', 10)
@@ -313,6 +315,76 @@ def check_guest_poweroff(device):
     assert (ROOT / 'emu/power-request').read_bytes()[:1] == b'0'
     run('userdata_mount')
     assert hooks() == before
+
+
+def check_charging_screen(device):
+    """V2.73's charging screen (firmware/docs/reports/2.73.md): stock's power-off leaves
+    /usr/data/power_off_mark and, with the cable connected, ends in `reboot -f`; S22chargeanim
+    then runs charge_anim before the system. Its power key is pin pe31, not a key code."""
+    if not capability('charge_screen'):
+        return
+    usb, mark, key = ROOT / 'emu/usb-connected', ROOT / 'usr/data/power_off_mark', ROOT / 'emu/power-key'
+    cable = usb.read_bytes() if usb.exists() else None
+    buttons = Buttons(ROOT, device)
+    try:
+        # No cable: charge_anim finds no charger within 1.5 s, the start goes on, the mark goes.
+        run('userdata_mount')
+        mark.write_text('1\n')
+        usb.write_text('0')
+        power('on')
+        assert set(stock(device)) == {'mq_ui', 'mq_player'} and not mark.exists()
+        power('off')
+        # Cable connected: the power-on stops at the charging screen, and so does the boot script.
+        run('userdata_mount')
+        mark.write_text('1\n')
+        usb.write_text('1')
+        battery.update(ROOT, capacity=50)
+        started = time.monotonic()
+        power('on')
+        assert time.monotonic() - started < 60, 'the power-on did not stop at the charging screen'
+        assert device.charging() and not device.running()
+        wait(device.screen_on, bool, 'the charging screen stayed dark', 5)
+        raw, active = Framebuffer(ROOT).read()
+        (WORK / 'shots').mkdir(exist_ok=True)
+        (WORK / 'shots/charging-screen.png').write_bytes(png(to_rgb(raw[BUF:BUF * 2] if active == 1 else raw[:BUF])))
+        # A tap turns its screen off, the next one on (within its own 30 s screen time).
+        buttons.gesture('power', 'single')
+        wait(device.screen_on, lambda on: not on, 'a tap did not turn the charging screen off', 5)
+        buttons.gesture('power', 'single')
+        wait(device.screen_on, bool, 'a tap did not turn the charging screen on', 5)
+        # Charging below the 80 % limit the mark asks for, not above it.
+        wait(lambda: (ROOT / 'emu/charging').read_bytes(), lambda value: value == b'1', 'charging stayed off at 50 %', 15)
+        battery.update(ROOT, capacity=90)
+        wait(lambda: (ROOT / 'emu/charging').read_bytes(), lambda value: value == b'0', 'charging stayed on at 90 %', 15)
+        # Held 2 s, the system starts and the mark goes.
+        buttons.gesture('power', 'hold')
+        wait(lambda: buttons.expire() or key.read_bytes(), lambda level: level == b'1', 'the hold was not let go', 5)
+        wait(lambda: set(stock(device)), lambda pair: pair == {'mq_ui', 'mq_player'}, 'no start after the hold', 120)
+        assert not device.charging() and not mark.exists()
+        # Stock's power-off with the cable connected (0x5261b0): the mark, then `reboot -f`.
+        # The same two steps from a shell; as on the player, `reboot -f` does not return.
+        assert guest('echo 0 > /usr/data/power_off_mark; sync; (reboot -f &); echo requested').strip() == 'requested'
+        wait(lambda: (machine.state(ROOT)['boots'], device.charging()), lambda value: value == (2, True),
+             'reboot -f did not restart into the charging screen', 90)
+        assert not device.running(), 'the player started under the charging screen'
+        # Unplugged on the screen, it powers off by itself after 5 s; the mark stays for the next start.
+        usb.write_text('0')
+        wait(lambda: machine.state(ROOT)['state'], lambda state: state == 'off', 'no power-off without the charger', 30)
+        assert machine.state(ROOT)['reason'] == 'guest poweroff -f'
+        run('userdata_mount')
+        assert mark.read_text() == '0\n', 'the mark did not survive charge_anim\'s power-off'
+    finally:
+        buttons.cancel()
+        if machine.active(ROOT):
+            power('cut')                               # a clean power-off waits for rcS (charge_anim)
+        run('userdata_mount')
+        mark.unlink(missing_ok=True)
+        battery.update(ROOT, capacity=100)
+        if cable is None:
+            usb.unlink(missing_ok=True)
+        else:
+            usb.write_bytes(cable)
+    print('charging screen: passed', flush=True)
 
 
 def check_foreign_ui(device):
@@ -378,6 +450,7 @@ def main():
     check_reboot()
     check_power_cut(device)
     check_guest_poweroff(device)
+    check_charging_screen(device)
     check_foreign_ui(device)
     check_clean_poweroff_and_direct_boot(device)
     subprocess.run(['bash', f'{SCRIPTS}/99_stop.sh'], check=True)

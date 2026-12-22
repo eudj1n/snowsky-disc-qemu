@@ -39,7 +39,8 @@ A stock-init guest's limit counts from its power-on and ends as a power cut.
 Stock idle power-off, the empty-battery shutdown and a long Power press all end in
 BusyBox `poweroff -f`. The shim turns that into `emu/power-request`
 ([idle power](idle-power.md)); something outside the guest must then stop the
-guest's processes.
+guest's processes. V2.73's power-off with the cable connected ends in `reboot -f`
+instead (request `r`): a stock-init guest restarts, a direct boot stops.
 
 | Boot | Who serves the request |
 | --- | --- |

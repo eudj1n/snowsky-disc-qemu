@@ -56,6 +56,17 @@ simulation: no USB storage/DAC mode or actual battery charging curve. Native
 battery-icon rendering has not been separately validated. V2.40 retains only
 the older cable/sysfs stub. See [idle power and USB scope](../../emulator/docs/idle-power.md).
 
+### Charging screen (V2.73)
+
+In a [stock-init](../../emulator/docs/stock-init.md) V2.73 guest, stock's power-off
+with the cable connected restarts into FiiO's charging screen, and a power-on with
+the mark it left and the cable connected stops there. The status line says
+*Charging screen — hold Power to start the system*. Power then presses the power
+key's pin, as on the player: a click turns that screen off or on, the hold starts
+the system. Disconnecting USB powers the guest off after about five seconds, the
+mark staying for the next start. See
+[idle power](../../emulator/docs/idle-power.md#charging-screen-v273).
+
 The SD control performs real guest card removal/insertion and sends a unicast stock
 hotplug event only to this fingerprinted player. Removal first unmounts both emulated
 card mounts without force, then hides their mmc nodes. A busy card is refused; stop
@@ -219,13 +230,15 @@ removed; dated screenshots of the earlier viewer remain in [STATUS.md](../../emu
 - **Physical controls**: Volume −/+ support single/double/hold, with assignments in the
   app's Custom volume settings. Play / pause is a short click; stock long/double play
   gestures have no playback action. Power short-click sleeps/wakes the screen; hold 1.8 s
-  to stop the guest, then click to boot it again. Screen-off blocks touch but not
+  to stop the guest, then click to boot it again (on V2.73's charging screen it presses
+  the power key's pin instead, see above). Screen-off blocks touch but not
   physical media/volume controls. Space/Enter works on focused buttons. See [KEYS.md](../../emulator/docs/keys.md).
 - Startup has no fixed 26-second pause: the boot script waits for the stock network
   listeners, both guest input devices (`mq_ui` touch and `mq_player` keys), and a new
   framebuffer flush, then remounts the SD card. The viewer enables controls when that
   script completes; this is an emulator readiness check, not a firmware "ready" message.
   Input/frame readiness has a 60-second timeout with an error instead of false success.
+  A stock-init start that stops at V2.73's charging screen ends the wait there.
   An explicit `./emulator/run.sh boot <seconds>` adds a diagnostic delay before capture.
 - The screen uses a pointing-hand cursor for taps and a grabbing hand while pressed;
   cancelling a drag releases the touch and restores the cursor.

@@ -57,25 +57,36 @@ case "${BOOT_MODE:-direct}" in
     bash "$REPO/emulator/scripts/17_init_stubs.sh"
     log "Powering on through stock init (console: $WORK/console.log)"
     python3 -B -m emulator.runtime.machine start --ttl "$GUEST_TTL" --keys "${BOOT_KEYS:-}" >/dev/null
-    guest_netns >/dev/null || NETWORK_WAIT=120 bash "$REPO/emulator/scripts/16_network.sh" wait
+    # V2.73 stops at its charging screen with /usr/data/power_off_mark and a charger
+    # (USB_POWER cable connected): the player has not started. Power-on keys stay with
+    # the supervisor, which lets them go after 60 s (a Power held from the start counts).
+    if [ "$(ROOTFS="$ROOTFS" python3 -B -m emulator.runtime.boot_ready start)" = charging ]; then
+      CHARGING=1
+    else
+      guest_netns >/dev/null || NETWORK_WAIT=120 bash "$REPO/emulator/scripts/16_network.sh" wait
+    fi
     ;;
   *) err "Unknown BOOT_MODE '${BOOT_MODE}' (direct or init)"; exit 2 ;;
 esac
-log "Waiting for guest input devices and the first framebuffer flush..."
-ROOTFS="$ROOTFS" python3 -m emulator.runtime.boot_ready
+if [ "${CHARGING:-0}" = 1 ]; then
+  log "Charging screen (V2.73): hold Power about 2 s to start the system, or disconnect the cable"
+else
+  log "Waiting for guest input devices and the first framebuffer flush..."
+  ROOTFS="$ROOTFS" python3 -m emulator.runtime.boot_ready
 
-# mq_ui umounts /tmp/sdcard during startup (it expects a hotplug remount that never comes
-# under emulation). Re-mount the card now, after that umount, so the File Browser — which
-# scans /tmp/sdcard live on entry — shows the ./emulator/sdcard content. No-op when there is no card.
-if sd_node >/dev/null; then
-  if [ "${BOOT_MODE:-direct}" = init ]; then
-    # Stock mounts a partitioned card itself; otherwise the supervisor does after a short
-    # grace. Wait for either instead of racing the stock mount.
-    for ((n=0;n<40;n++)); do mountpoint -q "$ROOTFS/tmp/sdcard" && break; sleep .5; done
+  # mq_ui umounts /tmp/sdcard during startup (it expects a hotplug remount that never comes
+  # under emulation). Re-mount the card now, after that umount, so the File Browser — which
+  # scans /tmp/sdcard live on entry — shows the ./emulator/sdcard content. No-op when there is no card.
+  if sd_node >/dev/null; then
+    if [ "${BOOT_MODE:-direct}" = init ]; then
+      # Stock mounts a partitioned card itself; otherwise the supervisor does after a short
+      # grace. Wait for either instead of racing the stock mount.
+      for ((n=0;n<40;n++)); do mountpoint -q "$ROOTFS/tmp/sdcard" && break; sleep .5; done
+    fi
+    sd_mount; log "SD re-mounted at /tmp/sdcard (File Browser ready)"
   fi
-  sd_mount; log "SD re-mounted at /tmp/sdcard (File Browser ready)"
+  python3 -B -m emulator.runtime.gpio release >/dev/null   # power-on keys are let go
 fi
-python3 -B -m emulator.runtime.gpio release >/dev/null   # power-on keys are let go
 
 sleep "$WAIT"  # explicit CLI capture delay only; the viewer uses no fixed pause
 

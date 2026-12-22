@@ -34,6 +34,12 @@ Development since [v2.57-r1](https://github.com/eudj1n/snowsky-disc-qemu/release
   now fails with `EAGAIN`, as on the player
   ([third-party apps](research/docs/reports/third-party-apps.md#in-the-emulator--2026-12-19),
   [charger control](emulator/docs/idle-power.md#charger-control-v273)).
+- V2.73's charging screen appears in a stock-init guest: switched off with the USB
+  cable connected, stock restarts into it, and a power-on with its mark and the cable
+  stops there. The viewer's Power works it as the player's key does (a click turns the
+  screen off or on, the hold starts the system), and disconnecting the cable powers off.
+  A guest `reboot -f` now restarts a stock-init guest instead of powering it off
+  ([charging screen](emulator/docs/idle-power.md#charging-screen-v273)).
 - Controller: whole-genre and whole-artist Play all are separate contract features.
   Firmware 273 does not have them, so these selectors are refused before sending.
   Non-200 stock HTTP errors now show stock's short `{"error":…}` body.

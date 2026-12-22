@@ -1,6 +1,9 @@
 from pathlib import Path
 import struct
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -18,6 +21,7 @@ class ButtonTests(unittest.TestCase):
         (self.root / 'emu/volume-buttons').write_bytes(b'11')
         self.device = Mock(transition=None)
         self.device.running.return_value = True
+        self.device.charging.return_value = False
         self.now = 0
         self.buttons = Buttons(self.root, self.device, sleep=lambda _: None, clock=lambda: self.now)
 
@@ -69,6 +73,39 @@ class ButtonTests(unittest.TestCase):
         self.device.toggle_power.assert_called_once()
         self.assertEqual(self.events(), [])
 
+    def power_key(self):
+        return (self.root / 'emu/power-key').read_bytes()
+
+    def test_on_the_charging_screen_power_presses_its_pin(self):
+        """V2.73's charge_anim reads pe31, not key codes: a tap turns its screen off or on, a
+        press held 2 s starts the system. The viewer's hold stands for that long press."""
+        self.device.running.return_value = False
+        self.device.charging.return_value = True
+        levels = []
+        self.buttons.sleep = lambda _: levels.append(self.power_key())
+        self.buttons.gesture('power', 'single')
+        self.assertEqual((levels, self.power_key()), ([b'0'], b'1'))
+        self.buttons.gesture('power', 'hold')
+        self.assertEqual(self.power_key(), b'0')
+        self.buttons.gesture('power', 'end')            # the long press outlasts the gesture
+        self.now = 2.1
+        self.buttons.expire()
+        self.assertEqual(self.power_key(), b'0')
+        self.now = 2.2
+        self.buttons.expire()
+        self.assertEqual(self.power_key(), b'1')
+        self.device.toggle_power.assert_not_called()
+        self.assertEqual(self.events(), [])
+
+    def test_a_cancelled_charging_screen_hold_lets_go_at_once(self):
+        self.device.running.return_value = False
+        self.device.charging.return_value = True
+        self.buttons.gesture('power', 'hold')
+        self.buttons.gesture('power', 'cancel')
+        self.assertEqual(self.power_key(), b'1')
+        with self.assertRaises(ValueError):
+            self.buttons.gesture('power', 'double')
+
     def test_unsafe_unknown_and_transition_rejected(self):
         for code in (0x108, 0xffff, None):
             with self.assertRaises(ValueError):
@@ -117,6 +154,33 @@ class ButtonTests(unittest.TestCase):
             thread.return_value.start.assert_called_once()
         self.assertEqual(device.transition, 'stopping')
         self.assertEqual(path.read_bytes(), b'0')
+
+
+    def test_guest_restart_request_stops_a_direct_boot_too(self):
+        """`reboot -f` ('r'): only a stock-init guest's PID 1 restarts; a direct boot stops."""
+        path = self.root / 'emu/power-request'
+        path.write_bytes(b'r')
+        device = Device(self.root)
+        with patch.object(device, 'processes', return_value=[123]), patch('emulator.runtime.keys.threading.Thread') as thread:
+            device.service_requests()
+            thread.return_value.start.assert_called_once()
+        self.assertEqual((device.transition, path.read_bytes()), ('stopping', b'0'))
+
+    def test_the_charging_screen_is_on_without_the_player(self):
+        process = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)', '/usr/bin/charge_anim'])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        (self.root / BRIGHTNESS).parent.mkdir(parents=True)
+        (self.root / BRIGHTNESS).write_bytes(b'30\n')
+        device = Device(self.root)
+        deadline = time.monotonic() + 5                 # its command line appears once it has started
+        with patch.object(device, 'processes', return_value=[process.pid]):
+            while not device.charging() and time.monotonic() < deadline:
+                time.sleep(.05)
+            self.assertEqual({k: v for k, v in device.status().items() if k in ('running', 'charging', 'screen_on')},
+                             dict(running=False, charging=True, screen_on=True))
+        with patch.object(device, 'processes', return_value=[]):
+            self.assertFalse(device.status()['charging'])
 
 
 if __name__ == '__main__':

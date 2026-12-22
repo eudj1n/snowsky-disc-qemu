@@ -244,6 +244,7 @@ preload-only, so a static program that opens the DAC itself is not covered.
 | Clean reboot | `power reboot`, or guest `reboot` | `reboot` | yes | `/usr/data`, card |
 | Clean power-off | `power off`, or guest `poweroff` | `poweroff` | yes | `/usr/data`, card |
 | Forced power-off | guest `poweroff -f` (stock idle power-off) | the same call | no | everything written (it syncs first) |
+| Forced restart | guest `reboot -f` (V2.73's power-off with the cable connected) | the same call | no | everything written (it syncs first) |
 | Power loss | `power cut` | battery removed | no | everything the guest had written |
 | Power loss, volatile writes lost | `power cut --unsynced` | battery removed | no | only what had reached the `/usr/data` image |
 | Cold start | `power on` | Power key | — | starts from the stored state |
@@ -251,6 +252,14 @@ preload-only, so a static program that opens the DAC itself is not covered.
 - A guest program's `kill -TERM 1` / `kill -USR2 1` (BusyBox `reboot` and
   `poweroff` without `-f`, also from a static program) reaches the guest's PID 1
   and runs the clean path. The shared kernel is never asked to reboot.
+- `fbshim` publishes a guest `poweroff -f` as `emu/power-request=1` and a
+  `reboot -f` as `r`; PID 1 serves either at once, also while `rcS` still runs
+  (V2.73's `charge_anim` powers off from `S22chargeanim`). As the kernel's, the
+  call does not return while the guest is being stopped. The direct boot stops
+  on both.
+- A clean power-off or reboot (a signal to PID 1) waits until `rcS` has finished,
+  300 s at most. On V2.73's [charging screen](idle-power.md#charging-screen-v273)
+  `rcS` waits for `charge_anim`: hold Power, disconnect the cable, or `power cut`.
 - A reboot is a new power-on: new namespaces, PIDs from 1 again, empty `/run` and
   `/tmp`, no message queues from the previous boot.
 - `cut` kills the guest's PID 1; the kernel then kills every process of that PID
@@ -356,6 +365,11 @@ and a static MIPS pin probe:
   `/usr/data` and card content kept;
 - `cut --unsynced`: no `rcK`, synced file kept, unsynced file lost, cold start;
 - guest `poweroff -f` served without a viewer and without `rcK`;
+- V2.73's charging screen (`charge_screen`): the mark without the cable lets the
+  start go on; with the cable the power-on stops at the screen; Power taps turn it
+  off and on; charging at 50 %, not at 90 %; a 2 s hold starts the system;
+  `reboot -f` with the mark restarts into the screen; unplugged it powers off
+  after about 5 s and the mark stays;
 - clean power-off, then a direct boot on the same volume.
 
 Firmware-free unit tests cover the pin word, the launcher options, namespace

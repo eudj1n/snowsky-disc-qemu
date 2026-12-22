@@ -23,6 +23,8 @@ CONFINE = ['setpriv', '--bounding-set=-net_admin,-sys_time,-sys_boot,-sys_module
            '--no-new-privs']
 REBOOT = 3                          # exit status asking the machine for another power-on
 FORCED = 4                          # guest `poweroff -f`: powered down without rcK
+# fbshim's request byte: the kernel acts on `poweroff -f` / `reboot -f` at once, without rcK.
+REQUESTS = {b'1': 'forced', b'r': 'forced-reboot'}
 NODES = {'null': (1, 3), 'zero': (1, 5), 'full': (1, 7), 'random': (1, 8), 'urandom': (1, 9)}
 TMPFS = (('tmp', 'mode=1777'), ('run', 'mode=0755,nosuid,nodev'), ('dev/shm', 'mode=0777'))
 
@@ -54,6 +56,13 @@ class Init:
                                  stdin=subprocess.DEVNULL, cwd='/')
         deadline = time.monotonic() + timeout
         while self.reap(child.pid) is None:
+            # A forced request ends the wait: on the player the kernel does not wait for
+            # rcS (V2.73's charge_anim holds it and may run `poweroff -f`). Signals wait.
+            if self.request is None:
+                self.request = self.forced()
+            if self.request in REQUESTS.values():
+                log(f'{command[0]} interrupted by guest {self.request}')
+                return None
             if time.monotonic() >= deadline:
                 log(f'{command[0]} did not finish in {timeout}s; continuing')
                 return None
@@ -131,19 +140,26 @@ class Init:
             unmount(self.root / name)
         os.sync()
 
-    def supervise(self):
+    def forced(self):
+        """A guest `poweroff -f` ('forced') or `reboot -f` ('forced-reboot') that fbshim published, once."""
         marker = self.root / 'emu/power-request'
+        try:
+            request = REQUESTS.get(marker.read_bytes()[:1])
+            if request:
+                with marker.open('r+b') as file:
+                    file.write(b'0')
+            return request
+        except OSError:
+            return None
+
+    def supervise(self):
+        # Stock idle power-off is `poweroff -f`, and V2.73's power-off with the cable
+        # connected `reboot -f`: sync and power down or restart, no rcK.
         while self.request is None:
             self.reap()
-            try:
-                if marker.read_bytes()[:1] == b'1':
-                    # Stock idle power-off is `poweroff -f`: sync and power down, no rcK.
-                    with marker.open('r+b') as file:
-                        file.write(b'0')
-                    self.request = 'forced'
-                    break
-            except OSError:
-                pass
+            self.request = self.forced()
+            if self.request:
+                break
             time.sleep(.2)
         return self.request
 
@@ -163,9 +179,9 @@ def main():
     init.boot()
     request = init.supervise()
     log(f'{request} requested')
-    init.shutdown(clean=request != 'forced')
-    log('power down' if request != 'reboot' else 'restarting')
-    sys.exit({'reboot': REBOOT, 'forced': FORCED}.get(request, 0))
+    init.shutdown(clean=request not in REQUESTS.values())
+    log('restarting' if request in ('reboot', 'forced-reboot') else 'power down')
+    sys.exit({'reboot': REBOOT, 'forced-reboot': REBOOT, 'forced': FORCED}.get(request, 0))
 
 
 if __name__ == '__main__':

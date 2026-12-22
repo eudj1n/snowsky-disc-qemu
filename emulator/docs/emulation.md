@@ -73,7 +73,8 @@ There is no real framebuffer/driver, so an `LD_PRELOAD`-style shim intercepts `i
   `emu/fb-flush` (the copying process's PID, the readiness evidence); actual memory
   operations are delegated to the guest libc's `mmap64`/`memmove`.
 - libc `reboot` is intercepted for guest BusyBox poweroff/reboot: no shared-kernel reboot,
-  only an `emu/power-request` consumed by the viewer's guest-scoped supervisor.
+  only an `emu/power-request` (`1` power-off, `r` restart) consumed by the viewer's
+  guest-scoped supervisor or a stock-init guest's PID 1.
 - Empty `read` calls on `/dev/input/event0` wait 5 ms, preventing the physical-key
   reader from spinning on the regular-file stub's EOF. Actual reads delegate to the
   guest libc's `__read`; queued events and other files are not delayed.

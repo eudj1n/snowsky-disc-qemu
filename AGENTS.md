@@ -151,7 +151,9 @@ Opt-in **stock-init boot** (`BOOT_MODE=init`, `./emulator/run.sh boot --init`): 
 runs stock `rcS`/`S98FIIO`/`fiio_init.sh` in its own PID/IPC/UTS namespaces under a
 native PID 1 (`emulator/runtime/guest_init.py`), supervised by `emulator/runtime/machine.py`;
 power events are `emulator/scripts/25_power.sh on|reboot|off|cut`. `guest_run` joins those
-namespaces automatically. `USERDATA_MB` makes `/usr/data` an ext4 image; `01_image_rootfs.sh`
+namespaces automatically. A guest `reboot -f` restarts it (fbshim publishes `r`); V2.73's
+charging screen (`charge_screen`, pin `pe31`) is in `emulator/docs/idle-power.md`.
+`USERDATA_MB` makes `/usr/data` an ext4 image; `01_image_rootfs.sh`
 takes a rootfs image built on stock. Key pin levels for static programs live in the guest's
 sparse `/dev/mem` (`emulator/runtime/gpio.py`). The direct boot stays the default: change it
 only behind a flag. Read `emulator/docs/stock-init.md` before touching either path.

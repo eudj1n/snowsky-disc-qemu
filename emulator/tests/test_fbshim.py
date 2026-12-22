@@ -28,14 +28,14 @@ class ShimTests(unittest.TestCase):
                         f'-DFBSHIM_ROOT="{cls.root}"', '-o', str(cls.shim),
                         str(REPO / 'emulator/shims/fbshim.c')], check=True)
         subprocess.run(['mipsel-linux-gnu-gcc', '-O1', '-o', str(cls.probe),
-                        str(REPO / 'emulator/tests/guest/shimprobe.c')], check=True)
+                        str(REPO / 'emulator/tests/guest/shimprobe.c'), '-ldl'], check=True)
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
     def setUp(self):
-        for name in ('dev/input/event0', 'dev/input/event1', 'dev/sgm41513', 'dev/aw35615',
+        for name in ('dev/input/event0', 'dev/input/event1', 'dev/sgm41513', 'dev/aw35615', 'dev/gpio',
                      'dev/jz_adc_aux_1', 'emu/charging', 'plain'):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -43,6 +43,9 @@ class ShimTests(unittest.TestCase):
         self.marker('usb-power-supported', '1')
         self.marker('usb-connected', '1')
         self.marker('charger-control', '1')
+        self.marker('charge-screen', '0')
+        self.marker('power-key', '1')
+        self.marker('power-request', '0')
 
     def marker(self, name, text):
         (self.root / 'emu' / name).write_text(text)
@@ -108,6 +111,34 @@ class ShimTests(unittest.TestCase):
         self.assertEqual((lines['charge-off'], lines['charge-on'], lines['adc-disable']), ('-1', '-1', '-1'))
         self.assertEqual((lines['adc-enable'], lines['sink'], lines['role']), ('0', '0', '1'))  # usb_power
         self.assertEqual((self.root / 'emu/charging').read_bytes(), b'')
+
+
+    def charge_path(self):
+        return dict(line.split() for line in self.run_probe('charge').splitlines())
+
+    def test_charging_screen_reads_the_charger_byte_and_the_power_key(self):
+        """charge_anim takes a charger only from a read returning 0 with the byte 1, as the
+        player's driver answers; pe31 is the power key, active low (charge_screen capability)."""
+        self.marker('charge-screen', '1')
+        self.assertEqual(self.charge_path(), {'role-bytes': '0', 'role': '1', 'pe31': '1'})
+        self.marker('power-key', '0')
+        self.assertEqual(self.charge_path()['pe31'], '0')
+        (self.root / 'emu/power-key').unlink()
+        self.assertEqual(self.charge_path()['pe31'], '1')   # released without a marker
+        self.assertEqual(self.power_path()['role-bytes'], '0')   # the app supervisor ignores the count
+
+    def test_without_the_charging_screen_the_answers_stay(self):
+        self.marker('power-key', '0')
+        self.assertEqual(self.charge_path(), {'role-bytes': '1', 'role': '1', 'pe31': '-1'})
+
+    def test_reboot_publishes_a_restart_or_a_power_off(self):
+        """`reboot -f` (RB_AUTOBOOT) asks for a restart; `poweroff -f` and `halt -f` for a power-off.
+        As the kernel's, the call does not return while the guest is being stopped."""
+        for command, expected in (('1234567', b'r'), ('4321fedc', b'1'), ('cdef0123', b'1')):
+            with self.subTest(command=command):
+                self.marker('power-request', '0')
+                self.assertEqual(self.run_probe('reboot', command).split(), ['returned', '0'])
+                self.assertEqual((self.root / 'emu/power-request').read_bytes(), expected)
 
 
 if __name__ == '__main__':

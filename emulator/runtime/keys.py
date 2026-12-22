@@ -54,6 +54,16 @@ class Device:
                 pass
         return False
 
+    def charging(self):
+        """V2.73's charging screen (charge_anim, run by S22chargeanim before the player)."""
+        for pid in self.processes():
+            try:
+                if b'/usr/bin/charge_anim' in Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0'):
+                    return True
+            except OSError:
+                pass
+        return False
+
     def screen_on(self):
         try:
             data = (self.root / BRIGHTNESS).read_bytes().split(b'\0', 1)[0].strip()
@@ -63,7 +73,8 @@ class Device:
 
     def status(self):
         running = self.running()
-        return dict(running=running, screen_on=running and self.screen_on(),
+        charging = not running and self.charging()
+        return dict(running=running, screen_on=(running or charging) and self.screen_on(), charging=charging,
                     transition=self.transition, error=self.error)
 
     def gains(self):
@@ -90,7 +101,8 @@ class Device:
             path = self.root / 'emu/power-request'
             try:
                 # A stock-init guest's own PID 1 serves the request (guest_init.py).
-                if self.transition or machine.active(self.root) or path.read_bytes()[:1] != b'1':
+                # `reboot -f` ('r') stops a direct boot too: only a stock-init guest restarts.
+                if self.transition or machine.active(self.root) or path.read_bytes()[:1] not in (b'1', b'r'):
                     return
                 with path.open('r+b') as marker:
                     marker.write(b'0')
@@ -109,7 +121,7 @@ class Device:
                     subprocess.run(['bash', str(self.boot_script)], check=True,
                                    stdout=output, stderr=subprocess.STDOUT,
                                    env={**os.environ, 'ROOTFS': str(self.root)}, timeout=180)
-                if not self.running():
+                if not self.running() and not self.charging():   # V2.73 may stop at its charging screen
                     raise RuntimeError('Guest did not start; inspect power-boot.log')
             else:
                 machine.cut(self.root)  # stock-init guest: power loss, then its mounts; else no-op
@@ -170,10 +182,14 @@ class Buttons:
             raise ValueError('Unknown button or gesture')
         with self.lock:
             if gesture in ('end', 'cancel'):
-                self._end(name)
+                if (name, gesture) != ('power', 'end'):   # a charging-screen hold ends by itself
+                    self._end(name)
                 return
             if self.device.transition:
                 raise ValueError('Wait for the power transition')
+            if name == 'power' and not self.device.running() and self.device.charging():
+                self._charging_power(gesture)
+                return
             if name == 'power' and (gesture == 'hold' or not self.device.running()):
                 self.cancel()
                 self.device.toggle_power()
@@ -191,7 +207,27 @@ class Buttons:
             else:
                 self.pulse(code)
 
+    # V2.73's charging screen reads the power key's pin, not its key codes: under 2 s it
+    # turns the screen off or on, held 2 s it lets the system start. The viewer's hold
+    # comes 1.8 s into a press, so it stands for a long press: the pin stays low 2.2 s.
+    POWER_TAP, POWER_HOLD = .15, 2.2
+
+    def _charging_power(self, gesture):
+        if gesture == 'single':
+            gpio.apply(self.root, set(self.holds) | {'power'})
+            self.sleep(self.POWER_TAP)
+            self._levels()
+        elif gesture == 'hold':
+            self.holds['power'] = self.clock() + self.POWER_HOLD   # released by expire()
+            self._levels()
+        else:
+            raise ValueError('Gesture is not supported for this button')
+
     def _end(self, name):
+        if name == 'power':
+            if self.holds.pop('power', None) is not None:
+                self._levels()
+            return
         if name in self.holds:
             self._event(CODES[name]['hold'], 0)
             # Allow the reader to consume the preceding held event before GPIO goes high.

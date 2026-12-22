@@ -3,11 +3,20 @@
    libc's read and ioctl. Paths are the test's root plus the guest path.
 
      shimprobe read ROOT PATH nonblock|block     PATH read to its end
-     shimprobe power ROOT                        V2.73's app supervisor power path */
+     shimprobe power ROOT                        V2.73's app supervisor power path
+     shimprobe charge ROOT                       V2.73's charge_anim: charger byte, power key
+     shimprobe reboot ROOT HEX                   libc reboot(HEX) in a child, only when fbshim
+                                                 answers it: did it return within 0.5 s? */
+#define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <sys/reboot.h>
+#include <sys/wait.h>
 #include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
@@ -84,6 +93,41 @@ static int power(void)
     return 0;
 }
 
+/* V2.73's charge_anim (0x401e94, 0x40143c): the USB-C controller's byte, then pin pe31. */
+static int charge(void)
+{
+    unsigned char role = 0;
+    char pin[8] = "pe31";
+    int aw = open(at("/dev/aw35615"), O_RDWR);
+    int gpio = open(at("/dev/gpio"), O_RDWR);
+    if (aw < 0 || gpio < 0)
+        return 2;
+    report("role-bytes", read(aw, &role, 1));
+    report("role", role);
+    long level = ioctl(gpio, 0x2000477a, pin);
+    report("pe31", level < 0 ? -1 : level);
+    return 0;
+}
+
+/* The shim must own reboot: a passthrough would reach the host kernel. */
+static int request_reboot(const char *hex)
+{
+    Dl_info info;
+    if (!dladdr((void *)reboot, &info) || !info.dli_fname || !strstr(info.dli_fname, "fbshim"))
+        return 3;
+    pid_t child = fork();
+    if (child < 0)
+        return 2;
+    if (!child)
+        _exit(reboot((int)strtoul(hex, 0, 16)) ? 1 : 0);
+    usleep(500000);
+    int status;
+    report("returned", waitpid(child, &status, WNOHANG) == child);
+    kill(child, SIGKILL);
+    waitpid(child, &status, 0);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3)
@@ -93,5 +137,9 @@ int main(int argc, char **argv)
         return read_to_end(argv[3], !strcmp(argv[4], "nonblock"));
     if (!strcmp(argv[1], "power"))
         return power();
+    if (!strcmp(argv[1], "charge"))
+        return charge();
+    if (!strcmp(argv[1], "reboot") && argc == 4)
+        return request_reboot(argv[3]);
     return 2;
 }

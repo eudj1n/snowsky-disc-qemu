@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from emulator.runtime import guest_init, machine
 from emulator.runtime.keys import Device
@@ -58,6 +58,28 @@ class MachineTests(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(other.pid, 0)
         other.returncode, wanted.returncode = 0, 7                 # reaped here, not by Popen
+
+    def test_forced_requests_are_taken_once(self):
+        """fbshim's byte: '1' a guest `poweroff -f`, 'r' a guest `reboot -f`; both skip rcK."""
+        init = guest_init.Init(self.root)
+        marker = self.root / 'emu/power-request'
+        for byte, request in ((b'1', 'forced'), (b'r', 'forced-reboot'), (b'0', None)):
+            marker.write_bytes(byte)
+            self.assertEqual(init.forced(), request)
+            self.assertEqual(marker.read_bytes(), b'0')
+        self.assertEqual(set(guest_init.REQUESTS.values()), {'forced', 'forced-reboot'})
+
+    def test_a_forced_request_ends_the_wait_for_rcs(self):
+        """On the player the kernel acts on `poweroff -f` at once: charge_anim runs it while rcS waits."""
+        init = guest_init.Init(self.root)
+        (self.root / 'emu/power-request').write_bytes(b'1')
+        child = Mock(pid=-12345)                        # never reaped: rcS still running
+        with patch('emulator.runtime.guest_init.subprocess.Popen', return_value=child), \
+                patch.object(init, 'reap', return_value=None):
+            started = time.monotonic()
+            self.assertIsNone(init.run(['/etc/init.d/rcS'], timeout=30))
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(init.request, 'forced')
 
     def test_missing_or_stale_state_is_off(self):
         self.assertEqual(machine.state(self.root)['state'], 'off')

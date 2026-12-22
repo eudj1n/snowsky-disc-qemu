@@ -18,7 +18,8 @@ The audit findings are retained as the explanation for the fix.
   playback action; the viewer deliberately does not invent one.
 - Power: short click sleeps/wakes the screen. Hold **1.8 s** to stop the guest; click
   while off to boot it again (readiness-based, see [VIEWER.md](../../viewer/docs/usage.md)). The viewer
-  and container remain running.
+  and container remain running. On V2.73's charging screen Power presses its pin
+  instead (below).
 - Buttons also accept Space/Enter when focused. Volume holds start after 650 ms and
   repeat every 200 ms; the double-click window is 280 ms. These are emulator timings,
   not measured physical-driver timings.
@@ -77,8 +78,15 @@ armed keys as `boot_keys` in `/device.json`.
 
 Keys held from power-on are released when the UI is ready (60 seconds at most in
 a [stock-init](stock-init.md) guest); armed keys apply to one power-on. Names are
-`volume_up`, `volume_down` and `play_pause` (`play` is accepted). The Power key
-is not on this port and is not modelled as a pin.
+`volume_up`, `volume_down` and `play_pause` (`play` is accepted).
+
+The Power key is port E pin 31 (`pe31`), not on this port. Only V2.73's
+`charge_anim` reads it, through `/dev/gpio`; `fbshim` answers it from
+`emu/power-key` (`0` held) with the `charge_screen` capability. The CLI and
+`BOOT_KEYS` accept `power`; the viewer's boot keys do not, its Power button being
+the power-on itself. On the [charging screen](idle-power.md#charging-screen-v273)
+the viewer's Power tap holds the pin 150 ms (screen off/on) and its hold 2.2 s
+(the system starts); the gesture's `end` does not cut that short.
 
 ## Implementation and verification
 
@@ -206,7 +214,7 @@ remains disabled; invoking firmware shutdown is not needed for the manual power 
 Names: `volume_up`, `volume_down`, `play_pause`, `power`. Gestures: `single`, `double`,
 `hold`, `end`, `cancel` (Power supports single/hold/end/cancel). During a volume hold,
 send `hold` every 200 ms, then `end`; the watchdog releases it if updates cease.
-`GET /device.json` reports running, screen_on, transition and error.
+`GET /device.json` reports running, screen_on, charging, transition and error.
 The diagnostic `/key?k=volume_up|volume_down|play_pause|power` sends a single stock event;
 `?code=<int>` accepts only the safe known codes, not shutdown. Use POST for power lifecycle.
 
