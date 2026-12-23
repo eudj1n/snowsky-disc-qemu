@@ -1,5 +1,6 @@
 """Bounded idle-power research on a disposable guest, never a LAN bridge."""
-from tests.integration.profile import (version as firmware_version, profile as firmware_profile, main_os_version, require_acceptance, diagnostic)
+from tests.integration.profile import (version as firmware_version, profile as firmware_profile, main_os_version, require_acceptance, diagnostic,
+                                       capability)
 import asyncio
 import argparse
 import json
@@ -122,8 +123,11 @@ def keep_capture(name):
 
 
 def usb_reads(connected):
+    # With charge_screen (V2.73) the sink-role read returns 0 after filling its byte, as the
+    # player's driver does (charge_anim checks it): dd then copies nothing. The byte itself
+    # is checked firmware-free (emulator/tests/test_fbshim.py).
     for path, size, expected in (
-            ('/dev/aw35615', 1, b'\x01'),
+            ('/dev/aw35615', 1, b'' if capability('charge_screen') else b'\x01'),
             ('/dev/jz_adc_aux_1', 4, struct.pack('<I', 600 if connected else 0)),
             ('/dev/jz_adc_aux_0', 4, None), ('/dev/jz_adc_aux_2', 4, None),
             ('/dev/jz_adc_aux_3', 4, None)):
