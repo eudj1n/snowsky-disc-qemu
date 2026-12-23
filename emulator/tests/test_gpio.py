@@ -39,6 +39,17 @@ class GpioTests(unittest.TestCase):
         self.assertEqual(gpio.read(self.root), 0xF6EFE127)
         self.assertEqual((self.root / 'emu/volume-buttons').read_bytes(), b'11')
 
+    def test_the_power_key_is_its_own_pin_not_on_port_b(self):
+        """pe31, answered only through /dev/gpio (fbshim, V2.73's charge_anim): '0' held."""
+        gpio.release(self.root)
+        self.assertEqual((self.root / 'emu/power-key').read_bytes(), b'1')
+        gpio.hold(self.root, 'power')
+        self.assertEqual(((self.root / 'emu/power-key').read_bytes(), self.word()), (b'0', 0xF6EFE127))
+        gpio.release(self.root, ['power'])
+        self.assertEqual((self.root / 'emu/power-key').read_bytes(), b'1')
+        gpio.power_on(self.root, ['power'])                           # held from a power-on
+        self.assertEqual((self.root / 'emu/power-key').read_bytes(), b'0')
+
     def test_hold_and_release_keep_both_views_consistent(self):
         gpio.hold(self.root, 'volume_up,play')
         self.assertEqual(self.word(), 0xF6EF4127)

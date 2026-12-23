@@ -8,8 +8,10 @@ and a stopped guest are different states.
 ## Screen sleep is not power-off
 
 With idle power-off disabled (`POWER_SAVE=0`), a paused TCP connection survives
-135 seconds without application requests, including the stock two-minute display
-timeout (`LIGTH_ON_TIME=3`). Fresh settings and now-playing reads still work on
+160 seconds without application requests (135 before 2026-12-23), including the
+stock two-minute display timeout (`LIGTH_ON_TIME=3`). That timer runs on LVGL time,
+which lags under qemu: V2.73 turned the screen off 128–137 s into the watch, and the
+scenario also checks it does not go off before 110 s. Fresh settings and now-playing reads still work on
 the same connection. Closing it and opening a new connection with a fresh `0599`
 handshake preserves the paused track and HTTP current queue.
 
@@ -186,6 +188,52 @@ switched charging off at its start; with the cable byte at 1 it switched it on a
 off at 85 %, on at 79 %, and off when the cable was removed. A firmware-free test
 (`emulator/tests/test_fbshim.py`) preloads the real shim into a probe that makes the
 supervisor's calls.
+
+### Charging screen (V2.73)
+
+Added 2026-12-22 for V2.73's charging screen, read statically in the
+[2.73 report](../../firmware/docs/reports/2.73.md#charging-screen--static-2026-12-22).
+Stock's power-off always leaves `/usr/data/power_off_mark`; with the cable connected
+it restarts (`reboot -f`) instead of powering off, and `S22chargeanim` runs
+`charge_anim` before the system. The `charge_screen` capability (V2.73 only) writes
+`emu/charge-screen=1`, and then:
+
+- `fbshim`'s one-byte read of `/dev/aw35615` returns 0 with the byte, as a driver
+  read does; `charge_anim` takes a charger only from such a read with the byte 1
+  and ADC1 above 500, i.e. the cable byte above. Stock's own reader ignores the count.
+- `fbshim` answers the power key's pin `pe31` (`/dev/gpio`, active low) from
+  `emu/power-key`. Stock `mq_player` and `mq_ui` do not read it.
+- A guest `reboot -f` publishes a restart (`emu/power-request=r`), which a
+  [stock-init](stock-init.md#power-events) guest's PID 1 serves as a reboot. A
+  direct boot stops, as for `poweroff -f`. As the kernel's, the call does not
+  return while the guest is being stopped; before, `S22chargeanim` removed its
+  mark after `charge_anim`'s `poweroff -f`.
+
+Without the capability (V2.57, V2.40) the read returns 1, `pe31` is not answered,
+and `charge_anim` does not exist. The `reboot -f` restart is not gated: it is the
+kernel's behaviour on every profile.
+
+On the screen the [viewer's](../../viewer/docs/usage.md#charging-screen-v273) Power
+button presses `pe31`: a tap (150 ms) turns the screen off or on, the hold
+(2.2 s) starts the system. Its status says `charging`, and the screen counts as on
+while `charge_anim` keeps the backlight up. A power-on that stops at the screen
+ends there (`20_boot.sh` reports it instead of waiting for the player). From a
+shell: `python3 -m emulator.runtime.gpio hold power` holds the key and
+`python3 -m emulator.runtime.gpio release power` lets it go; `BOOT_KEYS=power` holds it
+from the power-on, which `charge_anim` counts from its start. `battery set` changes what
+it shows; `emu/charging` records its requests (at most 80 % with mark 1, i.e. `CHARGE_PROTECT=1`).
+
+![V2.73 charging screen in the emulator at 50 %](../../docs/images/v273-charging-screen.png)
+
+Seen in a disposable V2.73 stock-init guest (2026-12-22): from the factory test
+page's One-tap sleep with the cable connected, stock wrote the mark (`0`, the
+default `CHARGE_PROTECT`) and restarted into the screen. A tap turned it off and on;
+it charged at 50 % with mark 1 and stopped at 90 %; held 2 s, the system started
+and the mark was gone; unplugged, it powered off after about 5 s and the mark
+stayed. Without the cable the power-on went on after 1.5 s. Focused
+`CI_SCENARIO=stock-init` repeats these steps from a shell, not through the factory page.
+What it does not show: a power-on by connecting the cable, charging current or
+temperature behaviour, and the screen's timing on a player.
 
 ### USB storage mode is not modelled
 

@@ -83,7 +83,10 @@ long read(int fd,void*data,unsigned long count){
      other sensors remain explicitly unavailable, never EOF/uninitialized data. */
   if(data&&((count==1&&device_is(fd,"/dev/aw35615"))||
             (count==4&&adc_device(fd)))&&marker_is_one(FBSHIM_ROOT "/emu/usb-power-supported")){
-    if(count==1){*(unsigned char*)data=1;return 1;} /* sink role, even unplugged */
+    /* Sink role, even unplugged. The player's driver fills the byte and returns 0:
+       V2.73's charge_anim takes only that as a charger (charge_screen capability,
+       firmware/docs/reports/2.73.md). Stock's own readers (V2.57, V2.73) ignore the count. */
+    if(count==1){*(unsigned char*)data=1;return marker_is_one(FBSHIM_ROOT "/emu/charge-screen")?0:1;}
     if(device_is(fd,"/dev/jz_adc_aux_1")){
       wr32(data,0,marker_is_one(FBSHIM_ROOT "/emu/usb-connected")?600:0);
       return 4; /* >500 connected, <100 disconnected; not calibrated millivolts */
@@ -160,13 +163,19 @@ extern void *memmove(void*,const void*,unsigned long);
 static unsigned long fb_base,fb_size;
 static int fb_live=-1;
 /* BusyBox poweroff/reboot import libc reboot. Never pass a guest request to the
-   shared kernel: publish it for the viewer's rootfs-scoped process supervisor. */
+   shared kernel: publish it for the viewer's rootfs-scoped process supervisor.
+   'r' is RB_AUTOBOOT (`reboot -f`), which a stock-init guest's PID 1 serves as a
+   restart; '1' is any other command (`poweroff -f`, `halt -f`). As the kernel's,
+   the call then does not return while the guest is stopped: a caller that went on
+   would act after its power-off (V2.73's S22chargeanim removed its mark after
+   charge_anim's `poweroff -f`). After 60 s unserved it returns 0, as it used to. */
 int reboot(int command){
-  (void)command;
-  const char request='1';
+  const char request=command==0x01234567?'r':'1';
   long fd=sys3(__NR_open,(long)(FBSHIM_ROOT "/emu/power-request"),1,0);
   if(fd>=0){sys3(__NR_write,fd,(long)&request,1);sys3(__NR_close,fd,0,0);}
-  logmsg("[fbshim] reboot blocked; guest shutdown requested\n");
+  logmsg(request=='r'?"[fbshim] reboot blocked; guest restart requested\n":"[fbshim] reboot blocked; guest shutdown requested\n");
+  long delay[2]={0,100000000};int i;
+  for(i=0;i<600;i++)sys3(__NR_nanosleep,(long)delay,0,0);   /* until the guest is stopped */
   return 0;
 }
 void *mmap(void*addr,unsigned long len,int prot,int flags,int fd,long offset){
@@ -230,6 +239,13 @@ int ioctl(int fd,unsigned long req,void*arg){
   if(req==0x2000477a&&arg&&device_is(fd,"/dev/gpio")){
     /* pb20 is the 3.5 mm jack switch: 1 = plugged. Polled only without a 4.4 mm plug. */
     if(eq(arg,"pb20")){int jack=jack_state();if(jack)return jack=='3';}
+    /* pe31 is the power key, active low; V2.73's charge_anim polls it (charge_screen
+       capability). emu/power-key: '0' held, anything else released. */
+    if(eq(arg,"pe31")&&marker_is_one(FBSHIM_ROOT "/emu/charge-screen")){
+      char level='1';long f=sys3(__NR_open,(long)(FBSHIM_ROOT "/emu/power-key"),0,0);
+      if(f>=0){sys3(__NR_read,f,(long)&level,1);sys3(__NR_close,f,0,0);}
+      return level=='0'?0:1;
+    }
     int idx=eq(arg,"pb13")?0:eq(arg,"pb14")?1:-1;
     if(idx>=0){
       char levels[2]={'1','1'};

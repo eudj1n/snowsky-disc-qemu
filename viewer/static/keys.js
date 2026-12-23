@@ -121,6 +121,7 @@ if (typeof document !== 'undefined') {
       }
       message.textContent = state.error || state.peripheral_error || state.peripheral_transition || (state.transition === 'starting' ? 'Starting player…'
         : state.transition === 'stopping' ? 'Stopping player…'
+        : state.charging ? 'Charging screen — hold Power to start the system'
         : !state.running ? 'Player off — press Power to start'
         : !state.screen_on ? 'Screen locked — press Power to wake' : '');
       message.hidden = !message.textContent;

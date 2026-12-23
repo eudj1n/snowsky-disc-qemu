@@ -132,6 +132,8 @@ class Peripherals:
         """Keys held from the next power-on until that boot ends (one boot only)."""
         if not isinstance(keys, list) or any(type(key) is not str for key in keys):
             raise ValueError('Expected a list of key names')
+        if 'power' in gpio.parse(keys):      # the viewer's Power button is the power-on itself
+            raise ValueError('Power is not a boot key here; the CLI can arm it')
         gpio.arm(self.root, keys)
 
     def _listener(self):

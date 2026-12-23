@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from emulator.runtime.boot_ready import argv0, flusher, holders, own_pid, ready, wait_ready, watched
+from emulator.runtime.boot_ready import (argv0, charging, flusher, holders, own_pid, ready, wait_ready,
+                                        wait_start, watched)
 
 
 class BootReadyTests(unittest.TestCase):
@@ -136,3 +137,34 @@ class BootReadyTests(unittest.TestCase):
             with self.assertRaisesRegex(TimeoutError, 'not ready'):
                 wait_ready(self.device, timeout=1, clock=Mock(side_effect=[0, 0, 1]), sleep=sleep)
         sleep.assert_called_once_with(.2)
+
+    def charge_anim(self):
+        """V2.73's charge_anim alone, before the player: the charging screen once IT flushed."""
+        self.process(3, ['qemu', '/usr/bin/charge_anim', '/usr/bin/charge_anim'], 'charge_anim')
+        (self.proc / '3/status').write_text('Name:\tcharge_anim\nPid:\t3\nNSpid:\t3\t61\n')
+        self.device.processes.return_value = [3]
+        self.marker.write_text('        61\n')
+
+    def test_charge_anim_s_own_frame_is_the_charging_screen(self):
+        self.charge_anim()
+        self.assertTrue(charging(self.device, self.proc))
+        self.assertFalse(ready(self.device, self.proc))
+        for marker in ('', '37\n', '3\n'):        # nobody yet, the UI, its container PID
+            self.marker.write_text(marker)
+            self.assertFalse(charging(self.device, self.proc))
+        self.marker.write_text('61\n')
+        self.process(3, ['qemu', '/usr/bin/charge_animation'], 'charge_animatio')
+        self.assertFalse(charging(self.device, self.proc))
+
+    def test_a_start_ends_ready_or_at_the_charging_screen(self):
+        self.charge_anim()
+        sleep = Mock()
+        with patch('emulator.runtime.boot_ready.ready', return_value=True):
+            self.assertEqual(wait_start(self.device, sleep=sleep), 'ready')
+        with patch('emulator.runtime.boot_ready.ready', return_value=False), \
+                patch('emulator.runtime.boot_ready.charging', side_effect=[False, True]):
+            self.assertEqual(wait_start(self.device, clock=Mock(return_value=0), sleep=sleep), 'charging')
+        with patch('emulator.runtime.boot_ready.ready', return_value=False), \
+                patch('emulator.runtime.boot_ready.charging', return_value=False):
+            with self.assertRaisesRegex(TimeoutError, 'charging screen'):
+                wait_start(self.device, timeout=1, clock=Mock(side_effect=[0, 0, 1]), sleep=sleep)

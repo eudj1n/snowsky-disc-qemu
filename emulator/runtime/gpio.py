@@ -1,8 +1,10 @@
-"""GPIO port B key levels: one state for the stock ioctl path and raw /dev/mem readers.
+"""GPIO key levels: one state for the stock ioctl path and raw /dev/mem readers.
 
 Static guest programs (no ld.so.preload shim) read the keys as the hardware pin
 level: mmap of /dev/mem at the X2000 pinctrl base, port B PxPIN, active low.
 The guest's /dev/mem is a sparse regular file holding only that word.
+The power key is port E pin 31, answered only through /dev/gpio (fbshim, V2.73's
+charge_anim): emu/power-key, '0' held.
 """
 import os
 from pathlib import Path
@@ -15,6 +17,8 @@ BITS = {'volume_up': 13, 'volume_down': 14, 'play_pause': 15}
 MEM = 'dev/mem'
 SIZE = PINCTRL_BASE + 0x1000       # one mappable page; the hole before it stays sparse
 BUTTONS = 'emu/volume-buttons'     # fbshim: /dev/gpio pb13, pb14 as '0' (low) / '1'
+POWER = 'emu/power-key'            # fbshim: /dev/gpio pe31 as '0' (low) / '1'
+KEYS = set(BITS) | {'power'}
 HELD = 'emu/keys-held'             # levels kept low until released (power-on holds, CLI)
 ARMED = 'emu/boot-keys'            # one-shot: held from the next power-on until boot ends
 
@@ -23,7 +27,8 @@ def word(held):
     """PxPIN value with the named keys pressed (their bits low)."""
     value = RELEASED
     for name in held:
-        value &= ~(1 << BITS[name])
+        if name in BITS:                # the power key is not on port B
+            value &= ~(1 << BITS[name])
     return value
 
 
@@ -32,7 +37,7 @@ def parse(names):
     if isinstance(names, str):
         names = names.replace(',', ' ').split()
     result = {'play_pause' if name == 'play' else name for name in names}
-    unknown = result - set(BITS)
+    unknown = result - KEYS
     if unknown:
         raise ValueError('Unknown key: ' + ', '.join(sorted(unknown)))
     return result
@@ -75,6 +80,9 @@ def apply(root, extra=()):
     buttons = root / BUTTONS
     with buttons.open('r+b' if buttons.exists() else 'wb') as marker:
         marker.write(levels)
+    power = root / POWER
+    with power.open('r+b' if power.exists() else 'wb') as marker:
+        marker.write(b'0' if 'power' in low else b'1')
     return low
 
 
@@ -124,7 +132,7 @@ if __name__ == '__main__':
     import json
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['reset', 'hold', 'release', 'arm', 'power-on', 'show'])
-    parser.add_argument('keys', nargs='*', help='volume_up, volume_down, play_pause (or play)')
+    parser.add_argument('keys', nargs='*', help='volume_up, volume_down, play_pause (or play), power')
     args = parser.parse_args()
     target = os.environ.get('ROOTFS', '/work/rootfs')
     try:

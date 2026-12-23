@@ -200,6 +200,7 @@
   "capabilities": [
     "usb_power",
     "charger_control",
+    "charge_screen",
     "display_fixture",
     "image_route",
     "theme_styles",

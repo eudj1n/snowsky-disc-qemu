@@ -35,6 +35,7 @@ printf '\377' > "$ROOTFS/emu/dac-right"
 # not the battery status string. fbshim implements only this reviewed power ABI.
 printf '0' > "$ROOTFS/emu/usb-power-supported"
 printf '0' > "$ROOTFS/emu/charger-control"
+printf '0' > "$ROOTFS/emu/charge-screen"
 rm -f "$ROOTFS/emu/charging"
 if firmware_supports usb_power; then
   for d in jz_adc_aux_0 jz_adc_aux_1 jz_adc_aux_2 jz_adc_aux_3 aw35615 sgm41513; do
@@ -47,6 +48,12 @@ if firmware_supports usb_power; then
   if firmware_supports charger_control; then
     printf '1' > "$ROOTFS/emu/charger-control"
     : > "$ROOTFS/emu/charging"
+  fi
+  # V2.73's charging screen (charge_anim, S22chargeanim): the USB-C controller's byte
+  # read returns 0 as the player's driver does, and /dev/gpio answers the power key's
+  # pe31 from emu/power-key (gpio.py). Other profiles keep the earlier answers.
+  if firmware_supports charge_screen; then
+    printf '1' > "$ROOTFS/emu/charge-screen"
   fi
 fi
 # V2.73's kernel returns a vsync timestamp from FBIO_WAITFORVSYNC; its mq_ui needs it for

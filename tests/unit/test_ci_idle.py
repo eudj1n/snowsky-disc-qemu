@@ -78,7 +78,7 @@ class IdleFixtureTests(unittest.TestCase):
     def test_quiet_trace_requires_elapsed_time_screen_off_and_live_paused_state(self):
         value = dict(screen=1, marker=0, state=2, connected=1, idle_limit=0,
                      idle_counter=0, sleep_limit=0, power_request='0')
-        trace = [(0, value), (134.5, {**value, 'screen': 0, 'marker': 1})]
+        trace = [(0, value), (159.5, {**value, 'screen': 0, 'marker': 1})]
         idle_check.quiet_trace(trace)
         for key, bad in (('screen', 1), ('marker', 0), ('state', 1), ('connected', 0),
                          ('idle_counter', 1), ('power_request', '1')):
@@ -87,7 +87,10 @@ class IdleFixtureTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 idle_check.quiet_trace(changed)
         with self.assertRaises(AssertionError):
-            idle_check.quiet_trace([(0,value), (120,trace[-1][1])])
+            idle_check.quiet_trace([(0,value), (134.5,trace[-1][1])])
+        idle_check.quiet_trace([(0, value), (131, trace[-1][1]), (159.5, trace[-1][1])])
+        with self.assertRaisesRegex(AssertionError, 'before its two-minute timer'):
+            idle_check.quiet_trace([(0, value), (60, trace[-1][1]), (159.5, trace[-1][1])])
 
     def test_stopped_read_never_retries_or_accepts_success(self):
         with self.assertRaises(AssertionError):
