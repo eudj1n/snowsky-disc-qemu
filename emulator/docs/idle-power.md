@@ -8,8 +8,10 @@ and a stopped guest are different states.
 ## Screen sleep is not power-off
 
 With idle power-off disabled (`POWER_SAVE=0`), a paused TCP connection survives
-135 seconds without application requests, including the stock two-minute display
-timeout (`LIGTH_ON_TIME=3`). Fresh settings and now-playing reads still work on
+160 seconds without application requests (135 before 2026-12-23), including the
+stock two-minute display timeout (`LIGTH_ON_TIME=3`). That timer runs on LVGL time,
+which lags under qemu: V2.73 turned the screen off 128–137 s into the watch, and the
+scenario also checks it does not go off before 110 s. Fresh settings and now-playing reads still work on
 the same connection. Closing it and opening a new connection with a fresh `0599`
 handshake preserves the paused track and HTTP current queue.
 

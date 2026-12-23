@@ -95,8 +95,12 @@ async def wait_for(predicate, label, seconds=10):
 
 
 def quiet_trace(samples):
-    assert samples[-1][0] >= 134, samples[-1]
+    # The two-minute display timer runs on LVGL time, which lags under qemu: V2.73 turned
+    # the screen off 128-137 s into this watch (2026-12-23), so 135 s left no margin.
+    assert samples[-1][0] >= 159, samples[-1]
     assert samples[0][1]['screen'] == 1 and samples[-1][1]['screen'] == 0
+    off = next(elapsed for elapsed, value in samples if value['screen'] == 0)
+    assert off >= 110, f'screen off after {off:.0f} s, well before its two-minute timer'
     assert any(value['marker'] == 1 for _, value in samples)
     for _, value in samples:
         # Observation only: the V2.57 connected word does not gate idle power-off, and
@@ -252,7 +256,7 @@ async def exercise(transport, shutdown):
                 assert device.error is None, device.error
                 await refused(client.settings)
             else:
-                quiet_trace(await watch(memory, 135, f'{transport}/quiet-paused'))
+                quiet_trace(await watch(memory, 160, f'{transport}/quiet-paused'))
             if shutdown:
                 return
             assert (await call(client.settings))['soc_version'] == main_os_version()
