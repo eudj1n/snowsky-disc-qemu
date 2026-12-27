@@ -374,6 +374,8 @@ unsupported getters and all six setters before I/O. Runtime coverage establishes
 the three current-value reads and six rejected network writes, **not** local UI
 persistence, gapless continuity, ReplayGain amplitude, folder transitions, catalog
 grouping or actual list gestures. Only active V2.57 was tested for this addition.
+V2.73's ReplayGain amplitude was measured later: it keeps the first track's gain until the
+sample rate changes ([V2.73 report](../../firmware/docs/reports/2.73.md#replaygain-keeps-the-first-tracks-gain--2026-12-27)).
 
 ## Remaining hardware checks and other stock commands
 
